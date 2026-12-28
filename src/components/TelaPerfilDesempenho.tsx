@@ -31,6 +31,7 @@ interface TelaPerfilDesempenhoProps {
   cursos: Course[];
   temaAtual: TemaGalaxy;
   abaInicial?: AbaPerfil;
+  focoConfiguracoesIA?: number;
   aoAbrirCurso: (courseId: string, itemId?: string) => void;
   aoAtualizarPerfil: (alteracoes: {
     nome?: string;
@@ -56,6 +57,7 @@ export function TelaPerfilDesempenho({
   cursos,
   temaAtual,
   abaInicial = 'visao-geral',
+  focoConfiguracoesIA = 0,
   aoAbrirCurso,
   aoAtualizarPerfil,
   aoAlterarSenha,
@@ -71,6 +73,18 @@ export function TelaPerfilDesempenho({
   useEffect(() => {
     setAbaAtiva(abaInicial);
   }, [abaInicial]);
+
+  useEffect(() => {
+    if (!focoConfiguracoesIA) return;
+    setAbaAtiva('configuracoes');
+    const timer = window.setTimeout(() => {
+      document.getElementById('config-chave-ia')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [focoConfiguracoesIA]);
 
   const resumoRaioXGlobal = useMemo(() => calcularResumoDesempenho(), [usuario.id, tickLocal]);
   const { dadosPorCurso } = useMemo(

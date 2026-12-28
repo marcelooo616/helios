@@ -4,11 +4,13 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  KeyRound,
   Loader2,
   NotebookPen,
   PenLine,
   Sparkles,
   Target,
+  X,
 } from 'lucide-react';
 import type { FeedbackIAAnotacao } from '../types/auth';
 import { solicitarAvaliacaoGemini } from '../services/avaliadorAnotacao';
@@ -26,6 +28,12 @@ interface BlocoAnotacoesSecaoProps {
   secaoTitulo: string;
   conteudoSecao: string;
   aoNotificar?: (tipo: 'sucesso' | 'erro' | 'info', titulo: string, descricao?: string) => void;
+  aoAbrirConfiguracoesIA?: () => void;
+}
+
+interface AvisoChaveIAState {
+  codigo: 'CHAVE_NAO_CONFIGURADA' | 'CHAVE_GEMINI_INVALIDA';
+  mensagem: string;
 }
 
 function estiloBadgeNota(nota: number): string {
@@ -49,6 +57,7 @@ export function BlocoAnotacoesSecao({
   secaoTitulo,
   conteudoSecao,
   aoNotificar,
+  aoAbrirConfiguracoesIA,
 }: BlocoAnotacoesSecaoProps) {
   const [texto, setTexto] = useState(() => obterAnotacaoSecao(courseId, secaoId));
   const [feedback, setFeedback] = useState<FeedbackIAAnotacao | null>(() =>
@@ -61,6 +70,7 @@ export function BlocoAnotacoesSecao({
   );
   const [salvoAgora, setSalvoAgora] = useState(false);
   const [avaliando, setAvaliando] = useState(false);
+  const [avisoChaveIA, setAvisoChaveIA] = useState<AvisoChaveIAState | null>(null);
 
   useEffect(() => {
     const carregado = obterAnotacaoSecao(courseId, secaoId);
@@ -70,6 +80,7 @@ export function BlocoAnotacoesSecao({
     setAberto(carregado.length > 0 || Boolean(fbCarregado));
     setSalvoAgora(false);
     setAvaliando(false);
+    setAvisoChaveIA(null);
   }, [courseId, secaoId]);
 
   useEffect(() => {
@@ -97,6 +108,7 @@ export function BlocoAnotacoesSecao({
     }
 
     setAvaliando(true);
+    setAvisoChaveIA(null);
     try {
       const resultado = await solicitarAvaliacaoGemini({
         tituloSecao: `Seção ${secaoNumero} — ${secaoTitulo}`,
@@ -105,6 +117,17 @@ export function BlocoAnotacoesSecao({
       });
 
       if (!resultado.ok || !resultado.feedback) {
+        if (
+          resultado.codigo === 'CHAVE_NAO_CONFIGURADA' ||
+          resultado.codigo === 'CHAVE_GEMINI_INVALIDA'
+        ) {
+          setAvisoChaveIA({
+            codigo: resultado.codigo,
+            mensagem:
+              resultado.erro ??
+              'Cadastre ou atualize sua chave pessoal gratuita do Google Gemini nas configurações da conta para avaliar anotações.',
+          });
+        }
         aoNotificar?.('erro', 'Falha na avaliação', resultado.erro);
         return;
       }
@@ -213,6 +236,52 @@ export function BlocoAnotacoesSecao({
               </button>
             </div>
           </div>
+
+          {avisoChaveIA && !avaliando && (
+            <div
+              role="status"
+              className="relative rounded-[2px] border border-[var(--accent)]/40 border-l-[3px] border-l-[var(--accent)] bg-[var(--accent)]/[0.07] p-4"
+            >
+              <button
+                type="button"
+                onClick={() => setAvisoChaveIA(null)}
+                aria-label="Fechar aviso de chave Gemini"
+                className="absolute right-2.5 top-2.5 rounded-[2px] p-1 text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+
+              <div className="flex flex-col gap-3 pr-6 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2.5">
+                  <KeyRound
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[var(--accent)]"
+                    aria-hidden="true"
+                  />
+                  <div className="space-y-1">
+                    <p className="galaxy-mono text-[10px] text-[var(--accent)]">
+                      {avisoChaveIA.codigo === 'CHAVE_GEMINI_INVALIDA'
+                        ? 'Chave Gemini inválida ou revogada'
+                        : 'Chave pessoal do Google Gemini necessária'}
+                    </p>
+                    <p className="text-xs leading-relaxed text-[var(--ink)]">
+                      {avisoChaveIA.mensagem}
+                    </p>
+                  </div>
+                </div>
+
+                {aoAbrirConfiguracoesIA && (
+                  <button
+                    type="button"
+                    onClick={aoAbrirConfiguracoesIA}
+                    className="galaxy-btn-primary shrink-0 px-4 py-2 text-xs"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Configurar minha chave Gemini</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {avaliando && (
             <div className="flex items-center gap-3 rounded-[2px] border border-[var(--accent)]/35 bg-[var(--accent)]/[0.06] px-4 py-3 text-xs text-[var(--ink-2)]">

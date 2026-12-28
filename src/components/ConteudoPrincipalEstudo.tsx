@@ -29,6 +29,7 @@ interface ConteudoPrincipalEstudoProps {
   modoAuthInicial: ModoAutenticacao;
   avisoAuth: string | null;
   abaPerfilInicial: AbaPerfil;
+  focoConfiguracoesIA?: number;
   cursos: Course[];
   cursoAtivo: Course;
   itemAtivo: ItemNavegacao | null;
@@ -77,6 +78,7 @@ interface ConteudoPrincipalEstudoProps {
   aoVoltarHome: () => void;
   aoIrParaCursos: () => void;
   aoIrParaPerfil: () => void;
+  aoAbrirConfiguracoesIA?: () => void;
   aoRetomarUltimoEstudo: () => void;
   aoAbrirCurso: (courseId: string, itemId?: string) => void;
   aoAbrirItemEstudo: (id: string) => void;
@@ -96,6 +98,7 @@ export function ConteudoPrincipalEstudo({
   modoAuthInicial,
   avisoAuth,
   abaPerfilInicial,
+  focoConfiguracoesIA,
   cursos,
   cursoAtivo,
   itemAtivo,
@@ -118,6 +121,7 @@ export function ConteudoPrincipalEstudo({
   aoVoltarHome,
   aoIrParaCursos,
   aoIrParaPerfil,
+  aoAbrirConfiguracoesIA,
   aoRetomarUltimoEstudo,
   aoAbrirCurso,
   aoAbrirItemEstudo,
@@ -167,6 +171,7 @@ export function ConteudoPrincipalEstudo({
           cursos={cursos}
           temaAtual={temaAtual}
           abaInicial={abaPerfilInicial}
+          focoConfiguracoesIA={focoConfiguracoesIA}
           aoAbrirCurso={aoAbrirCurso}
           aoAtualizarPerfil={aoAtualizarPerfil}
           aoAlterarSenha={aoAlterarSenha}
@@ -228,6 +233,7 @@ export function ConteudoPrincipalEstudo({
           aoAlternarConclusao={() => aoAlternarConclusaoSecao(itemAtivo.secao.id)}
           aoRevisarSecao={aoAbrirItemEstudo}
           aoNotificar={aoNotificar}
+          aoAbrirConfiguracoesIA={aoAbrirConfiguracoesIA}
         />
       )}
 

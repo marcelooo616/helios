@@ -1,13 +1,10 @@
-interface VercelReq {
-  method?: string;
-  body?: unknown;
-}
-
-interface VercelRes {
-  status: (code: number) => VercelRes;
-  json: (data: unknown) => void;
-  setHeader: (name: string, value: string) => void;
-}
+import { descriptografarChave } from './_lib/criptografiaChave.js';
+import {
+  aplicarCabecalhosSeguranca,
+  autenticarUsuarioRequisicao,
+  type VercelReq,
+  type VercelRes,
+} from './_lib/supabaseServer.js';
 
 interface PayloadAvaliacao {
   tituloSecao?: unknown;
@@ -22,6 +19,13 @@ interface RespostaAvaliacao {
   lacunasTecnicas: string[];
   ajustesEscrita: string[];
   dicaProva: string;
+}
+
+interface LinhaChaveUsuario {
+  encrypted_key: string;
+  iv: string;
+  auth_tag: string;
+  provider: string;
 }
 
 const MODELOS_GEMINI = ['gemini-3.0-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
@@ -72,17 +76,82 @@ function extrairJsonLimpo(texto: string): string {
   return limpo;
 }
 
+function indicaChaveGeminiInvalida(status: number, mensagemGoogle: string): boolean {
+  if (status === 401 || status === 403) {
+    return true;
+  }
+  if (status === 400) {
+    const lower = mensagemGoogle.toLowerCase();
+    return (
+      lower.includes('api key not valid') ||
+      lower.includes('api_key_invalid') ||
+      lower.includes('invalid api key') ||
+      lower.includes('api key expired')
+    );
+  }
+  return false;
+}
+
 export default async function handler(req: VercelReq, res: VercelRes) {
+  aplicarCabecalhosSeguranca(res);
+
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ erro: 'Método não permitido. Utilize POST.' });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
-    return res.status(500).json({
-      erro: 'Chave GEMINI_API_KEY não configurada nas variáveis de ambiente da Vercel.',
+  const auth = await autenticarUsuarioRequisicao(req);
+  if (!auth.ok) {
+    return res.status(auth.status).json({
+      codigo: auth.codigo,
+      erro: auth.erro,
     });
+  }
+
+  const { user, supabase } = auth;
+
+  const { data: registroChave, error: erroConsultaChave } = await supabase
+    .from('user_ai_keys')
+    .select('encrypted_key, iv, auth_tag, provider')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (erroConsultaChave) {
+    return res.status(500).json({
+      codigo: 'ERRO_BANCO',
+      erro: 'Não foi possível verificar sua chave de IA no momento. Tente novamente.',
+    });
+  }
+
+  let apiKey = '';
+  const chaveUsuario = registroChave as LinhaChaveUsuario | null;
+
+  if (chaveUsuario) {
+    try {
+      apiKey = descriptografarChave(
+        {
+          encryptedKey: chaveUsuario.encrypted_key,
+          iv: chaveUsuario.iv,
+          authTag: chaveUsuario.auth_tag,
+        },
+        user.id,
+        chaveUsuario.provider || 'gemini'
+      );
+    } catch {
+      return res.status(500).json({
+        codigo: 'ERRO_CRIPTOGRAFIA',
+        erro: 'Não foi possível ler sua chave salva. Cadastre-a novamente nas Configurações.',
+      });
+    }
+  } else {
+    const fallbackServidor = process.env.GEMINI_API_KEY?.trim();
+    if (!fallbackServidor) {
+      return res.status(403).json({
+        codigo: 'CHAVE_NAO_CONFIGURADA',
+        erro: 'Você ainda não configurou sua chave da API do Google Gemini. Acesse Perfil > Configurações para cadastrar sua chave pessoal.',
+      });
+    }
+    apiKey = fallbackServidor;
   }
 
   let body: PayloadAvaliacao = {};
@@ -154,6 +223,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
       if (resposta.status === 429) {
         return res.status(429).json({
+          codigo: 'LIMITE_REQUISICOES',
           erro: 'Limite temporário de requisições da API do Gemini atingido. Aguarde alguns segundos e tente novamente.',
         });
       }
@@ -163,19 +233,16 @@ export default async function handler(req: VercelReq, res: VercelRes) {
           error?: { message?: string; status?: string };
         } | null;
         const msgGoogle = erroJson?.error?.message ?? `HTTP ${resposta.status}`;
-        console.error(`[Gemini ${modelo}] Erro ${resposta.status}:`, msgGoogle);
         ultimoStatus = resposta.status;
 
-        if (
-          resposta.status === 400 &&
-          msgGoogle.toLowerCase().includes('api key not valid')
-        ) {
+        if (indicaChaveGeminiInvalida(resposta.status, msgGoogle)) {
           return res.status(401).json({
-            erro: 'A GEMINI_API_KEY configurada na Vercel é inválida. Verifique a chave no Google AI Studio.',
+            codigo: 'CHAVE_GEMINI_INVALIDA',
+            erro: 'Sua chave do Google Gemini foi rejeitada ou revogada. Atualize-a em Perfil > Configurações.',
           });
         }
 
-        ultimoMotivo = `Gemini (${modelo}) retornou HTTP ${resposta.status}: ${msgGoogle}`;
+        ultimoMotivo = `Gemini (${modelo}) retornou HTTP ${resposta.status}.`;
 
         // Tenta o modelo de fallback em caso de 404 (modelo indisponível) ou 503 (sobrecarga)
         if (resposta.status === 404 || resposta.status === 503 || resposta.status === 500) {
@@ -239,8 +306,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     return res.status(ultimoStatus >= 400 && ultimoStatus < 600 ? ultimoStatus : 502).json({
       erro: ultimoMotivo,
     });
-  } catch (err) {
-    console.error('[avaliar-anotacao] Exceção:', err);
+  } catch {
     return res.status(500).json({
       erro: 'Erro interno ao processar a avaliação com o Gemini.',
     });

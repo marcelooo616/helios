@@ -1,3 +1,4 @@
+import { supabase } from '../lib/supabase';
 import type { ContentBlock } from '../types/course';
 import type { FeedbackIAAnotacao } from '../types/auth';
 
@@ -46,30 +47,47 @@ export interface ResultadoAvaliacaoIA {
   ok: boolean;
   feedback?: FeedbackIAAnotacao;
   erro?: string;
+  codigo?: string;
 }
 
 /**
- * Chama a Vercel Serverless Function `/api/avaliar-anotacao` sem expor chaves no frontend.
+ * Chama a Vercel Serverless Function `/api/avaliar-anotacao` autenticada com a sessão do usuário.
  */
 export async function solicitarAvaliacaoGemini(params: {
   tituloSecao: string;
   conteudoSecao: string;
   anotacaoUsuario: string;
 }): Promise<ResultadoAvaliacaoIA> {
+  const { data: sessao } = await supabase.auth.getSession();
+  const accessToken = sessao.session?.access_token;
+
+  if (!accessToken) {
+    return {
+      ok: false,
+      codigo: 'NAO_AUTENTICADO',
+      erro: 'Sessão expirada ou ausente. Faça login novamente.',
+    };
+  }
+
   try {
     const resp = await fetch('/api/avaliar-anotacao', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
       body: JSON.stringify(params),
     });
 
     const dados = (await resp.json().catch(() => ({}))) as Partial<FeedbackIAAnotacao> & {
       erro?: string;
+      codigo?: string;
     };
 
     if (!resp.ok) {
       return {
         ok: false,
+        codigo: dados.codigo,
         erro:
           dados.erro ??
           (resp.status === 429

@@ -39,7 +39,9 @@ interface NucleoPlataformaProps {
   modoAuthInicial: ModoAutenticacao;
   avisoAuth: string | null;
   abaPerfilInicial: AbaPerfil;
+  focoConfiguracoesIA: number;
   aoAlterarTema: (tema: TemaGalaxy) => void;
+  aoAbrirConfiguracoesIA: () => void;
   aoNavegarComProtecao: (
     destino: TelaAtivaPlataforma,
     opcoes?: { abaPerfil?: AbaPerfil; aviso?: string }
@@ -83,7 +85,9 @@ function NucleoPlataforma({
   modoAuthInicial,
   avisoAuth,
   abaPerfilInicial,
+  focoConfiguracoesIA,
   aoAlterarTema,
+  aoAbrirConfiguracoesIA,
   aoNavegarComProtecao,
   aoAbrirLogin,
   aoEntrar,
@@ -320,6 +324,7 @@ function NucleoPlataforma({
             modoAuthInicial={modoAuthInicial}
             avisoAuth={avisoAuth}
             abaPerfilInicial={abaPerfilInicial}
+            focoConfiguracoesIA={focoConfiguracoesIA}
             cursos={COURSES}
             cursoAtivo={cursoAtivo}
             itemAtivo={itemAtivo}
@@ -351,6 +356,7 @@ function NucleoPlataforma({
                 aviso: 'Entre na sua conta para visualizar seu perfil e Raio-X de desempenho.',
               })
             }
+            aoAbrirConfiguracoesIA={aoAbrirConfiguracoesIA}
             aoRetomarUltimoEstudo={retomarUltimoEstudo}
             aoAbrirCurso={abrirCurso}
             aoAbrirItemEstudo={abrirItemEstudo}
@@ -403,6 +409,7 @@ export function PaginaEstudo() {
   const [modoAuthInicial, setModoAuthInicial] = useState<ModoAutenticacao>('login');
   const [avisoAuth, setAvisoAuth] = useState<string | null>(null);
   const [abaPerfilInicial, setAbaPerfilInicial] = useState<AbaPerfil>('visao-geral');
+  const [focoConfiguracoesIA, setFocoConfiguracoesIA] = useState(0);
   const [versaoContaTick, setVersaoContaTick] = useState(0);
 
   const navegarComProtecao = useCallback(
@@ -430,6 +437,11 @@ export function PaginaEstudo() {
     },
     [usuario]
   );
+
+  const abrirConfiguracoesIA = useCallback(() => {
+    setFocoConfiguracoesIA((v) => v + 1);
+    navegarComProtecao('perfil', { abaPerfil: 'configuracoes' });
+  }, [navegarComProtecao]);
 
   const abrirLogin = useCallback((modo: ModoAutenticacao = 'login') => {
     setModoAuthInicial(modo);
@@ -491,7 +503,9 @@ export function PaginaEstudo() {
           modoAuthInicial={modoAuthInicial}
           avisoAuth={avisoAuth}
           abaPerfilInicial={abaPerfilInicial}
+          focoConfiguracoesIA={focoConfiguracoesIA}
           aoAlterarTema={alterarTema}
+          aoAbrirConfiguracoesIA={abrirConfiguracoesIA}
           aoNavegarComProtecao={navegarComProtecao}
           aoAbrirLogin={abrirLogin}
           aoEntrar={entrar}

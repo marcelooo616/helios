@@ -304,6 +304,7 @@ export async function alterarSenhaAutenticado(params: {
 
 export async function excluirDadosDaContaNuvem(userId: string): Promise<void> {
   await Promise.all([
+    supabase.from('user_ai_keys').delete().eq('user_id', userId),
     supabase.from('progresso_aulas').delete().eq('user_id', userId),
     supabase.from('historico_quizzes').delete().eq('user_id', userId),
     supabase.from('cronograma_usuario').delete().eq('user_id', userId),

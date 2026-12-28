@@ -20,6 +20,7 @@ interface AreaLeituraSecaoProps {
   aoAlternarConclusao: () => void;
   aoRevisarSecao: (secaoId: string) => void;
   aoNotificar?: (tipo: 'sucesso' | 'erro' | 'info', titulo: string, descricao?: string) => void;
+  aoAbrirConfiguracoesIA?: () => void;
 }
 
 /**
@@ -37,6 +38,7 @@ export function AreaLeituraSecao({
   aoAlternarConclusao,
   aoRevisarSecao,
   aoNotificar,
+  aoAbrirConfiguracoesIA,
 }: AreaLeituraSecaoProps) {
   const [favorita, setFavorita] = useState(() => estaFavoritada(courseId, secao.id));
 
@@ -106,6 +108,7 @@ export function AreaLeituraSecao({
         secaoTitulo={secao.titulo}
         conteudoSecao={extrairConteudoTextualSecao(secao.resumoCurto, secao.blocos)}
         aoNotificar={aoNotificar}
+        aoAbrirConfiguracoesIA={aoAbrirConfiguracoesIA}
       />
 
       <QuizEngine

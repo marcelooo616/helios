@@ -12,6 +12,7 @@ import {
   importarBackupContaSupabase,
 } from '../services/autenticacao';
 import { AVATARES_PREDEFINIDOS, AvatarUsuario } from './AvatarUsuario';
+import { SecaoChaveIA } from './SecaoChaveIA';
 
 interface SecaoConfiguracoesContaProps {
   usuario: UsuarioHelios;
@@ -160,6 +161,9 @@ export function SecaoConfiguracoesConta({
 
   return (
     <div className="space-y-8">
+      {/* Chave Pessoal do Google Gemini (BYOK) */}
+      <SecaoChaveIA aoNotificar={aoNotificar} />
+
       {/* Dados Pessoais, Avatar e Preferências */}
       <form onSubmit={salvarDadosGerais} className="galaxy-card space-y-6 p-6">
         <div className="border-b border-[var(--line)] pb-4">

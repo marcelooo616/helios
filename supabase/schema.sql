@@ -179,3 +179,20 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- 7. Chaves de API de IA por Usuário (BYOK — Criptografadas com AES-256-GCM)
+create table if not exists public.user_ai_keys (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  provider text not null default 'gemini' check (provider in ('gemini')),
+  encrypted_key text not null,
+  iv text not null,
+  auth_tag text not null,
+  key_hint text not null,
+  atualizado_em timestamptz not null default now()
+);
+
+alter table public.user_ai_keys enable row level security;
+
+drop policy if exists "user_ai_keys_all_own" on public.user_ai_keys;
+create policy "user_ai_keys_all_own" on public.user_ai_keys
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
