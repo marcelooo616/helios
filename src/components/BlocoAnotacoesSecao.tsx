@@ -175,6 +175,13 @@ export function BlocoAnotacoesSecao({
               rows={4}
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
+              onBlur={() => {
+                if (obterAnotacaoSecao(courseId, secaoId) !== texto) {
+                  salvarAnotacaoSecao({ courseId, secaoId, secaoNumero, secaoTitulo, texto });
+                  setSalvoAgora(true);
+                  window.setTimeout(() => setSalvoAgora(false), 1800);
+                }
+              }}
               placeholder="Escreva com suas palavras o resumo técnico desta seção (mínimo 20 caracteres para avaliação com IA)..."
               className="w-full resize-y rounded-[2px] border border-[var(--line)] bg-[var(--bg-2)]/60 p-3 text-xs leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:border-[var(--accent)]"
             />

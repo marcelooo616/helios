@@ -6,7 +6,7 @@ import type {
   FeedbackIAAnotacao,
   ResumoStreak,
 } from '../types/auth';
-import { obterCacheNuvem } from './cacheNuvemUsuario';
+import { obterCacheNuvem, persistirEspelhoLocal } from './cacheNuvemUsuario';
 import { obterDataHojeIso } from './datasCronograma';
 
 export function carregarEngajamentoUsuario(): DadosEngajamentoUsuario {
@@ -73,6 +73,7 @@ export function registrarAtividadeDoDia(metaDiaria = 2): DadosEngajamentoUsuario
     ...cache.engajamento.atividadesPorDia,
     [hoje]: atual + 1,
   };
+  persistirEspelhoLocal();
 
   if (cache.userId) {
     const resumo = calcularResumoStreak(metaDiaria);
@@ -106,6 +107,7 @@ export function alternarAulaFavorita(aula: Omit<AulaFavorita, 'salvoEmIso'>): bo
     cache.engajamento.favoritos = cache.engajamento.favoritos.filter(
       (f) => !(f.courseId === aula.courseId && f.secaoId === aula.secaoId)
     );
+    persistirEspelhoLocal();
     if (cache.userId) {
       void supabase
         .from('aulas_favoritas')
@@ -122,6 +124,7 @@ export function alternarAulaFavorita(aula: Omit<AulaFavorita, 'salvoEmIso'>): bo
     salvoEmIso: new Date().toISOString(),
   };
   cache.engajamento.favoritos = [novoFav, ...cache.engajamento.favoritos];
+  persistirEspelhoLocal();
 
   if (cache.userId) {
     void supabase.from('aulas_favoritas').upsert(
@@ -168,6 +171,7 @@ export function salvarAnotacaoSecao(params: {
   if (params.texto.trim().length === 0) {
     delete proximas[chave];
     cache.engajamento.anotacoes = proximas;
+    persistirEspelhoLocal();
     if (cache.userId) {
       void supabase
         .from('anotacoes_secao')
@@ -191,21 +195,32 @@ export function salvarAnotacaoSecao(params: {
   };
   proximas[chave] = registro;
   cache.engajamento.anotacoes = proximas;
+  persistirEspelhoLocal();
 
   if (cache.userId) {
-    void supabase.from('anotacoes_secao').upsert(
-      {
-        user_id: cache.userId,
-        curso_id: params.courseId,
-        secao_id: params.secaoId,
-        secao_numero: params.secaoNumero,
-        secao_titulo: params.secaoTitulo,
-        conteudo: params.texto,
-        feedback_ia: registro.feedbackIa,
-        atualizado_em: registro.atualizadoEmIso,
-      },
-      { onConflict: 'user_id,curso_id,secao_id' }
-    );
+    const payloadBase = {
+      user_id: cache.userId,
+      curso_id: params.courseId,
+      secao_id: params.secaoId,
+      secao_numero: params.secaoNumero,
+      secao_titulo: params.secaoTitulo,
+      conteudo: params.texto,
+      atualizado_em: registro.atualizadoEmIso,
+    };
+    const payloadCompleto = registro.feedbackIa
+      ? { ...payloadBase, feedback_ia: registro.feedbackIa }
+      : payloadBase;
+
+    void supabase
+      .from('anotacoes_secao')
+      .upsert(payloadCompleto, { onConflict: 'user_id,curso_id,secao_id' })
+      .then(({ error }) => {
+        if (error && registro.feedbackIa) {
+          void supabase
+            .from('anotacoes_secao')
+            .upsert(payloadBase, { onConflict: 'user_id,curso_id,secao_id' });
+        }
+      });
   }
 }
 
@@ -235,9 +250,10 @@ export async function salvarFeedbackAnotacaoSecao(params: {
     ...cache.engajamento.anotacoes,
     [chave]: registro,
   };
+  persistirEspelhoLocal();
 
   if (cache.userId) {
-    await supabase.from('anotacoes_secao').upsert(
+    const { error } = await supabase.from('anotacoes_secao').upsert(
       {
         user_id: cache.userId,
         curso_id: params.courseId,
@@ -250,6 +266,21 @@ export async function salvarFeedbackAnotacaoSecao(params: {
       },
       { onConflict: 'user_id,curso_id,secao_id' }
     );
+    if (error) {
+      // Fallback caso o ALTER TABLE ainda não tenha sido executado no Supabase
+      await supabase.from('anotacoes_secao').upsert(
+        {
+          user_id: cache.userId,
+          curso_id: params.courseId,
+          secao_id: params.secaoId,
+          secao_numero: params.secaoNumero,
+          secao_titulo: params.secaoTitulo,
+          conteudo: params.texto,
+          atualizado_em: agora,
+        },
+        { onConflict: 'user_id,curso_id,secao_id' }
+      );
+    }
   }
 }
 

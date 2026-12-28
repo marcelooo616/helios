@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase';
 import type { Course } from '../types/course';
 import type { ConfiguracaoRotina, CronogramaSalvo } from '../types/cronograma';
-import { obterCacheNuvem } from './cacheNuvemUsuario';
+import { obterCacheNuvem, persistirEspelhoLocal } from './cacheNuvemUsuario';
 import { obterDataHojeIso } from './datasCronograma';
 
 export function criarConfiguracaoPadrao(cursos: Course[]): ConfiguracaoRotina {
@@ -37,6 +37,7 @@ export function carregarCronogramaSalvo(): CronogramaSalvo | null {
 export function salvarCronograma(cronograma: CronogramaSalvo): void {
   const cache = obterCacheNuvem();
   cache.cronograma = cronograma;
+  persistirEspelhoLocal();
 
   if (!cache.userId) return;
 

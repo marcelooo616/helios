@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase';
 import type { OptionLetter } from '../types/course';
 import type { ModoQuiz, RelatorioRaioX, TentativaQuiz } from '../types/quiz';
-import { obterCacheNuvem } from './cacheNuvemUsuario';
+import { obterCacheNuvem, persistirEspelhoLocal } from './cacheNuvemUsuario';
 
 const CURSO_PADRAO = 'ccna-itn';
 
@@ -70,6 +70,7 @@ export function obterTentativasPorCurso(courseId?: string): TentativaQuiz[] {
 export function salvarTentativaQuiz(novaTentativa: TentativaQuiz): TentativaQuiz[] {
   const cache = obterCacheNuvem();
   cache.quizzes = [novaTentativa, ...cache.quizzes];
+  persistirEspelhoLocal();
 
   if (cache.userId) {
     void supabase.from('historico_quizzes').insert({

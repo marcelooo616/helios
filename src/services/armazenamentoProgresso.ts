@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import {
   obterCacheNuvem,
+  persistirEspelhoLocal,
   type EstadoPlataformaCache,
   type EstadoProgressoCursoCache,
 } from './cacheNuvemUsuario';
@@ -50,6 +51,7 @@ export function salvarProgressoCurso(
   if (atualizarUltimoCurso) {
     cache.progresso.ultimoCursoId = courseId;
   }
+  persistirEspelhoLocal();
 
   if (!userId) return;
 

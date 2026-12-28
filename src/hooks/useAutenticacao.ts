@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { PreferenciasUsuario, ResultadoOperacaoAuth, UsuarioHelios } from '../types/auth';
 import {
@@ -13,14 +13,35 @@ import {
 import { hidratarCacheNuvem, limparCacheNuvem } from '../services/cacheNuvemUsuario';
 
 /**
- * Hook de autenticação integrado ao Supabase Auth (onAuthStateChange + hidratação do PostgreSQL).
+ * Hook de autenticação integrado ao Supabase Auth com proteção contra race conditions
+ * (deduplica hidratação por userId e ignora eventos redundantes como TOKEN_REFRESHED).
  */
 export function useAutenticacao() {
   const [usuario, setUsuario] = useState<UsuarioHelios | null>(null);
   const [carregandoAuth, setCarregandoAuth] = useState(true);
+  const userIdHidratadoRef = useRef<string | null>(null);
 
   useEffect(() => {
     let ativo = true;
+
+    const carregarSessaoUsuario = async (user: NonNullable<Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session']>['user']) => {
+      if (userIdHidratadoRef.current === user.id) {
+        if (ativo) setCarregandoAuth(false);
+        return;
+      }
+      userIdHidratadoRef.current = user.id;
+      try {
+        const [perfil] = await Promise.all([
+          carregarPerfilCompleto(user),
+          hidratarCacheNuvem(user.id),
+        ]);
+        if (ativo) setUsuario(perfil);
+      } catch {
+        userIdHidratadoRef.current = null;
+      } finally {
+        if (ativo) setCarregandoAuth(false);
+      }
+    };
 
     const inicializar = async () => {
       try {
@@ -29,26 +50,30 @@ export function useAutenticacao() {
         } = await supabase.auth.getSession();
 
         if (session?.user && ativo) {
-          const perfil = await carregarPerfilCompleto(session.user);
-          await hidratarCacheNuvem(perfil.id);
-          if (ativo) setUsuario(perfil);
+          await carregarSessaoUsuario(session.user);
         } else if (ativo) {
+          userIdHidratadoRef.current = null;
           limparCacheNuvem();
           setUsuario(null);
+          setCarregandoAuth(false);
         }
       } catch {
-        if (ativo) setUsuario(null);
-      } finally {
-        if (ativo) setCarregandoAuth(false);
+        if (ativo) {
+          setUsuario(null);
+          setCarregandoAuth(false);
+        }
       }
     };
 
-    inicializar();
+    void inicializar();
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_evento, sessao) => {
+    } = supabase.auth.onAuthStateChange((evento, sessao) => {
+      if (evento === 'TOKEN_REFRESHED') return;
+
       if (!sessao?.user) {
+        userIdHidratadoRef.current = null;
         limparCacheNuvem();
         if (ativo) {
           setUsuario(null);
@@ -57,16 +82,9 @@ export function useAutenticacao() {
         return;
       }
 
-      // Hidrata em segundo plano caso a sessão tenha sido restaurada/trocada externamente
-      void (async () => {
-        try {
-          const perfil = await carregarPerfilCompleto(sessao.user);
-          await hidratarCacheNuvem(perfil.id);
-          if (ativo) setUsuario(perfil);
-        } finally {
-          if (ativo) setCarregandoAuth(false);
-        }
-      })();
+      if (userIdHidratadoRef.current !== sessao.user.id) {
+        void carregarSessaoUsuario(sessao.user);
+      }
     });
 
     return () => {
@@ -83,6 +101,7 @@ export function useAutenticacao() {
     }): Promise<ResultadoOperacaoAuth> => {
       const res = await autenticarUsuario({ email: params.email, senha: params.senha });
       if (res.ok && res.dados) {
+        userIdHidratadoRef.current = res.dados.id;
         setUsuario(res.dados);
       }
       return res;
@@ -100,6 +119,7 @@ export function useAutenticacao() {
     }): Promise<ResultadoOperacaoAuth> => {
       const res = await cadastrarUsuario(params);
       if (res.ok && res.dados) {
+        userIdHidratadoRef.current = res.dados.id;
         setUsuario(res.dados);
       }
       return res;
@@ -108,6 +128,7 @@ export function useAutenticacao() {
   );
 
   const sair = useCallback(async () => {
+    userIdHidratadoRef.current = null;
     await encerrarSessao();
     setUsuario(null);
   }, []);
@@ -144,6 +165,7 @@ export function useAutenticacao() {
 
   const excluirConta = useCallback(async () => {
     if (!usuario) return;
+    userIdHidratadoRef.current = null;
     await excluirDadosDaContaNuvem(usuario.id);
     setUsuario(null);
   }, [usuario]);

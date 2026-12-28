@@ -5,7 +5,11 @@ import type {
   ResultadoOperacaoAuth,
   UsuarioHelios,
 } from '../types/auth';
-import { hidratarCacheNuvem, limparCacheNuvem } from './cacheNuvemUsuario';
+import {
+  hidratarCacheNuvem,
+  limparCacheNuvem,
+  removerEspelhoLocal,
+} from './cacheNuvemUsuario';
 
 function normalizarEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -307,6 +311,7 @@ export async function excluirDadosDaContaNuvem(userId: string): Promise<void> {
     supabase.from('anotacoes_secao').delete().eq('user_id', userId),
     supabase.from('profiles').delete().eq('id', userId),
   ]);
+  removerEspelhoLocal(userId);
   await encerrarSessao();
 }
 
