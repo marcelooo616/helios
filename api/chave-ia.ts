@@ -186,9 +186,10 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   );
 
   if (erroUpsert) {
+    const codigoPg = erroUpsert.code ? ` (${erroUpsert.code})` : '';
     return res.status(500).json({
       codigo: 'ERRO_BANCO',
-      erro: 'Não foi possível salvar sua chave no momento. Verifique se a tabela user_ai_keys foi atualizada.',
+      erro: `Não foi possível salvar sua chave no momento${codigoPg}. Tente novamente.`,
     });
   }
 

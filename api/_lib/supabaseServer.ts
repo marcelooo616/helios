@@ -91,20 +91,15 @@ export async function autenticarUsuarioRequisicao(
     };
   }
 
-  const supabase = createClient(url, anonKey, {
+  const supabaseAuth = createClient(url, anonKey, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
     },
-    global: {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    },
   });
 
   try {
-    const { data, error } = await supabase.auth.getUser(token);
+    const { data, error } = await supabaseAuth.auth.getUser(token);
     if (error || !data.user) {
       return {
         ok: false,
@@ -113,6 +108,16 @@ export async function autenticarUsuarioRequisicao(
         erro: 'Sessão expirada ou ausente. Faça login novamente.',
       };
     }
+
+    // Cliente PostgREST com accessToken explícito: garante que o JWT do usuário
+    // seja enviado no header Authorization e reconhecido por auth.uid() na RLS.
+    const supabase = createClient(url, anonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+      },
+      accessToken: async () => token,
+    });
 
     return {
       ok: true,
