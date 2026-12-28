@@ -38,6 +38,16 @@ export interface AulaFavorita {
   salvoEmIso: string;
 }
 
+export interface FeedbackIAAnotacao {
+  nota: number;
+  resumoGeral: string;
+  pontosFortes: string[];
+  lacunasTecnicas: string[];
+  ajustesEscrita: string[];
+  dicaProva: string;
+  avaliadoEmIso: string;
+}
+
 export interface AnotacaoSecao {
   courseId: string;
   secaoId: string;
@@ -45,6 +55,7 @@ export interface AnotacaoSecao {
   secaoTitulo: string;
   texto: string;
   atualizadoEmIso: string;
+  feedbackIa?: FeedbackIAAnotacao | null;
 }
 
 export interface DadosEngajamentoUsuario {

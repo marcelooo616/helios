@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bookmark } from 'lucide-react';
 import type { CourseModule, LessonSection } from '../types/course';
+import { extrairConteudoTextualSecao } from '../services/avaliadorAnotacao';
 import { alternarAulaFavorita, estaFavoritada } from '../services/engajamentoUsuario';
 import { BlocoAnotacoesSecao } from './BlocoAnotacoesSecao';
 import { BotaoConclusao } from './BotaoConclusao';
@@ -18,7 +19,7 @@ interface AreaLeituraSecaoProps {
   aoConcluirQuiz: () => void;
   aoAlternarConclusao: () => void;
   aoRevisarSecao: (secaoId: string) => void;
-  aoNotificar?: (tipo: 'sucesso' | 'erro' | 'info', titulo: string) => void;
+  aoNotificar?: (tipo: 'sucesso' | 'erro' | 'info', titulo: string, descricao?: string) => void;
 }
 
 /**
@@ -103,6 +104,8 @@ export function AreaLeituraSecao({
         secaoId={secao.id}
         secaoNumero={secao.numero}
         secaoTitulo={secao.titulo}
+        conteudoSecao={extrairConteudoTextualSecao(secao.resumoCurto, secao.blocos)}
+        aoNotificar={aoNotificar}
       />
 
       <QuizEngine

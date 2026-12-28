@@ -85,6 +85,7 @@ create table if not exists public.anotacoes_secao (
   secao_numero text not null default '',
   secao_titulo text not null default '',
   conteudo text not null default '',
+  feedback_ia jsonb,
   atualizado_em timestamptz not null default now(),
   unique (user_id, curso_id, secao_id)
 );

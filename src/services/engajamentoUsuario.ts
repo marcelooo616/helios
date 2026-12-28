@@ -3,6 +3,7 @@ import type {
   AnotacaoSecao,
   AulaFavorita,
   DadosEngajamentoUsuario,
+  FeedbackIAAnotacao,
   ResumoStreak,
 } from '../types/auth';
 import { obterCacheNuvem } from './cacheNuvemUsuario';
@@ -145,6 +146,14 @@ export function obterAnotacaoSecao(courseId: string, secaoId: string): string {
   return dados.anotacoes[`${courseId}:${secaoId}`]?.texto ?? '';
 }
 
+export function obterFeedbackAnotacaoSecao(
+  courseId: string,
+  secaoId: string
+): FeedbackIAAnotacao | null {
+  const dados = carregarEngajamentoUsuario();
+  return dados.anotacoes[`${courseId}:${secaoId}`]?.feedbackIa ?? null;
+}
+
 export function salvarAnotacaoSecao(params: {
   courseId: string;
   secaoId: string;
@@ -170,6 +179,7 @@ export function salvarAnotacaoSecao(params: {
     return;
   }
 
+  const existente = proximas[chave];
   const registro: AnotacaoSecao = {
     courseId: params.courseId,
     secaoId: params.secaoId,
@@ -177,6 +187,7 @@ export function salvarAnotacaoSecao(params: {
     secaoTitulo: params.secaoTitulo,
     texto: params.texto,
     atualizadoEmIso: new Date().toISOString(),
+    feedbackIa: existente?.feedbackIa ?? null,
   };
   proximas[chave] = registro;
   cache.engajamento.anotacoes = proximas;
@@ -190,7 +201,52 @@ export function salvarAnotacaoSecao(params: {
         secao_numero: params.secaoNumero,
         secao_titulo: params.secaoTitulo,
         conteudo: params.texto,
+        feedback_ia: registro.feedbackIa,
         atualizado_em: registro.atualizadoEmIso,
+      },
+      { onConflict: 'user_id,curso_id,secao_id' }
+    );
+  }
+}
+
+export async function salvarFeedbackAnotacaoSecao(params: {
+  courseId: string;
+  secaoId: string;
+  secaoNumero: string;
+  secaoTitulo: string;
+  texto: string;
+  feedbackIa: FeedbackIAAnotacao;
+}): Promise<void> {
+  const cache = obterCacheNuvem();
+  const chave = `${params.courseId}:${params.secaoId}`;
+  const agora = new Date().toISOString();
+
+  const registro: AnotacaoSecao = {
+    courseId: params.courseId,
+    secaoId: params.secaoId,
+    secaoNumero: params.secaoNumero,
+    secaoTitulo: params.secaoTitulo,
+    texto: params.texto,
+    atualizadoEmIso: agora,
+    feedbackIa: params.feedbackIa,
+  };
+
+  cache.engajamento.anotacoes = {
+    ...cache.engajamento.anotacoes,
+    [chave]: registro,
+  };
+
+  if (cache.userId) {
+    await supabase.from('anotacoes_secao').upsert(
+      {
+        user_id: cache.userId,
+        curso_id: params.courseId,
+        secao_id: params.secaoId,
+        secao_numero: params.secaoNumero,
+        secao_titulo: params.secaoTitulo,
+        conteudo: params.texto,
+        feedback_ia: params.feedbackIa,
+        atualizado_em: agora,
       },
       { onConflict: 'user_id,curso_id,secao_id' }
     );

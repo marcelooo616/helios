@@ -80,7 +80,7 @@ export async function hidratarCacheNuvem(userId: string): Promise<CacheNuvemUsua
         .order('criado_em', { ascending: false }),
       supabase
         .from('anotacoes_secao')
-        .select('curso_id, secao_id, secao_numero, secao_titulo, conteudo, atualizado_em')
+        .select('curso_id, secao_id, secao_numero, secao_titulo, conteudo, feedback_ia, atualizado_em')
         .eq('user_id', userId),
     ]);
 
@@ -180,6 +180,7 @@ export async function hidratarCacheNuvem(userId: string): Promise<CacheNuvemUsua
       secaoTitulo: (row.secao_titulo as string) ?? '',
       texto: (row.conteudo as string) ?? '',
       atualizadoEmIso: (row.atualizado_em as string) ?? new Date().toISOString(),
+      feedbackIa: (row.feedback_ia as AnotacaoSecao['feedbackIa']) ?? null,
     };
   }
   novoCache.engajamento.anotacoes = mapaNotas;
