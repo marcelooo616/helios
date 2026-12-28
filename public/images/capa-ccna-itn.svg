@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 480" fill="none">
+  <defs>
+    <radialGradient id="glxSpot" cx="56%" cy="38%" r="58%">
+      <stop offset="0%" stop-color="#e9c47e" stop-opacity="0.22" />
+      <stop offset="48%" stop-color="#463078" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#06070d" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="glxBg" x1="0" y1="0" x2="960" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#06070d" />
+      <stop offset="100%" stop-color="#0b0d18" />
+    </linearGradient>
+    <linearGradient id="glxGold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e9c47e" stop-opacity="0.1" />
+      <stop offset="50%" stop-color="#e9c47e" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#fff6e4" stop-opacity="0.2" />
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="480" fill="url(#glxBg)" />
+  <rect width="960" height="480" fill="url(#glxSpot)" />
+
+  <!-- Grade celeste sutil -->
+  <g stroke="#ece6d6" stroke-opacity="0.06" stroke-width="1">
+    <path d="M0 120H960 M0 240H960 M0 360H960" />
+    <path d="M160 0V480 M320 0V480 M480 0V480 M640 0V480 M800 0V480" />
+  </g>
+
+  <!-- Planisfério orbital -->
+  <g transform="translate(560 210)">
+    <circle r="190" stroke="#ece6d6" stroke-opacity="0.1" stroke-dasharray="2 6" />
+    <circle r="126" stroke="#ece6d6" stroke-opacity="0.14" />
+    <ellipse rx="180" ry="62" transform="rotate(-23.4)" stroke="#e9c47e" stroke-opacity="0.45" stroke-dasharray="5 5" />
+    <circle r="5" fill="#fff6e4" />
+    <circle r="18" fill="#e9c47e" fill-opacity="0.2" />
+  </g>
+
+  <!-- Constelação de topologia de rede -->
+  <g stroke="url(#glxGold)" stroke-width="1.2">
+    <path d="M210 290 L380 210 L560 210 L740 155" />
+    <path d="M380 210 L485 330 L725 305" stroke-dasharray="4 4" stroke-opacity="0.55" />
+  </g>
+
+  <!-- Nós estelares -->
+  <g>
+    <circle cx="210" cy="290" r="3.5" fill="#fff6e4" />
+    <circle cx="380" cy="210" r="4" fill="#e9c47e" />
+    <circle cx="740" cy="155" r="3.5" fill="#fff6e4" />
+    <circle cx="485" cy="330" r="3" fill="#e9c47e" />
+    <circle cx="725" cy="305" r="3" fill="#fff6e4" />
+  </g>
+
+  <!-- Etiqueta técnica discreta -->
+  <g transform="translate(64 360)">
+    <rect width="265" height="58" rx="2" fill="#0d0f1c" fill-opacity="0.82" stroke="#ece6d6" stroke-opacity="0.16" />
+    <circle cx="20" cy="29" r="3.5" fill="#e9c47e" />
+    <text x="36" y="25" fill="#ece6d6" font-family="monospace" font-size="11" letter-spacing="1.4">CCNA ITN · 17 MÓDULOS</text>
+    <text x="36" y="42" fill="#8d8a9f" font-family="monospace" font-size="10">L1–L7 · IPv4/IPv6 · CESGRANRIO</text>
+  </g>
+</svg>

@@ -1,0 +1,559 @@
+@import "tailwindcss";
+@plugin "@tailwindcss/typography";
+
+/* ============================================================================
+ * InfraPrep LMS — Sistema de Design GALAXY ("Carta Celeste & Ponto de Luz")
+ * Baseado na skill .agent/skills/galaxy/SKILL.md (nextlevelbuilder.io)
+ * ========================================================================== */
+
+@theme {
+  --font-display: "Cormorant Garamond", "Iowan Old Style", "Times New Roman", serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+:root {
+  --f-display: "Cormorant Garamond", "Iowan Old Style", "Times New Roman", serif;
+  --f-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* Curvas e Timings Assinatura Galaxy */
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --d-1: 0.14s;
+  --d-2: 0.26s;
+  --d-3: 0.6s;
+  --d-4: 1s;
+
+  /* Geometria */
+  --header-height: 3.5rem;
+  --footer-height: 4rem;
+  --r-1: 2px;
+  --r-pill: 999px;
+}
+
+/* MODO ESCURO — Deep Space & Starlight Gold */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #06070d;
+  --bg-2: #0b0d18;
+  --surface: #0d0f1cc7;
+  --surface-2: #131628e6;
+  --ink: #ece6d6;
+  --ink-2: #bdb7aa;
+  --ink-3: #8d8a9f;
+  --line: #ece6d61c;
+  --line-2: #ece6d638;
+  --accent: #e9c47e;
+  --accent-2: #f4dcaa;
+  --cta-bg: #e9c47e;
+  --cta-fg: #16110a;
+  --cta-bg-h: #f4dcaa;
+  --glow: #e9c47e80;
+  --star: #fff6e4;
+  --sel: #e9c47e4d;
+  --shadow: 0 30px 60px -30px #000c;
+  --success: #8dd1a4;
+  --warning: #f1be59;
+  --destructive: #f0897a;
+}
+
+/* MODO CLARO — Pergaminho Astronômico & Vermelhão */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #efe7d6;
+  --bg-2: #e6dbc4;
+  --surface: #f6f0e3db;
+  --surface-2: #faf6ecf0;
+  --ink: #1c2947;
+  --ink-2: #3a4563;
+  --ink-3: #59617b;
+  --line: #1c294726;
+  --line-2: #1c29474d;
+  --accent: #a3391f;
+  --accent-2: #c2502f;
+  --cta-bg: #1c2947;
+  --cta-fg: #f6f0e3;
+  --cta-bg-h: #2b3b63;
+  --glow: #a3391f40;
+  --star: #a3391f;
+  --sel: #a3391f2e;
+  --shadow: 0 24px 40px -28px #3c280a73;
+  --success: #2f6c45;
+  --warning: #9a5b13;
+  --destructive: #a32c22;
+}
+
+@layer base {
+  html {
+    font-family: var(--f-sans);
+    background-color: var(--bg);
+    color: var(--ink);
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(var(--header-height) + 1.5rem);
+    scroll-padding-bottom: calc(var(--footer-height) + 1.5rem);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+  }
+
+  ::selection {
+    background: var(--sel);
+    color: var(--ink);
+  }
+
+  button,
+  a,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  /* WCAG 2.2 AA — Anel de foco de alto contraste */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 3px;
+  }
+}
+
+html.theme-anim body,
+html.theme-anim .galaxy-surface,
+html.theme-anim .galaxy-card,
+html.theme-anim .galaxy-btn-primary,
+html.theme-anim .galaxy-btn-ghost {
+  transition:
+    background-color var(--d-3) var(--ease-quart),
+    color var(--d-3) var(--ease-quart),
+    border-color var(--d-3) var(--ease-quart);
+}
+
+/* ============================================================================
+ * Camadas Atmosféricas Galaxy (Céu Estrelado + Graticule + Planisfério)
+ * ========================================================================== */
+
+.galaxy-sky {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  color: var(--ink);
+}
+
+[data-theme="dark"] .galaxy-sky {
+  background:
+    radial-gradient(at 72% 18%, rgba(70, 48, 120, 0.22), transparent 60%),
+    radial-gradient(at 14% 86%, rgba(20, 70, 90, 0.18), transparent 55%),
+    radial-gradient(at 50% 0%, rgba(233, 196, 126, 0.06), transparent 45%);
+}
+
+[data-theme="light"] .galaxy-sky {
+  background:
+    radial-gradient(at 72% 18%, rgba(163, 57, 31, 0.06), transparent 58%),
+    radial-gradient(at 15% 85%, rgba(28, 41, 71, 0.05), transparent 55%);
+}
+
+.galaxy-graticule {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.26;
+  background-image:
+    linear-gradient(to right, var(--line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-size: 8.33333% 120px;
+  -webkit-mask-image: radial-gradient(at 50% 35%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(at 50% 35%, #000 0%, transparent 78%);
+}
+
+[data-theme="light"] .galaxy-graticule {
+  opacity: 0.45;
+}
+
+/* Planisfério Rotativo */
+.galaxy-planisphere {
+  pointer-events: none;
+  opacity: 0.5;
+  color: var(--ink);
+}
+
+[data-theme="light"] .galaxy-planisphere {
+  opacity: 0.72;
+}
+
+.galaxy-planisphere .pl-faint {
+  stroke: var(--line-2);
+  fill: none;
+}
+
+.galaxy-planisphere .pl-tick {
+  stroke: var(--ink-3);
+  fill: none;
+}
+
+.galaxy-planisphere .pl-ecl {
+  stroke: var(--accent);
+  fill: none;
+  opacity: 0.48;
+}
+
+.galaxy-planisphere text {
+  font-family: var(--f-mono);
+  letter-spacing: 0.06em;
+  fill: var(--ink-3);
+  font-size: 13px;
+}
+
+.galaxy-planisphere-intro {
+  animation: cx-plani 2.2s var(--ease-expo) both;
+}
+
+.galaxy-planisphere-rot {
+  transform-origin: 0 0;
+  animation: galaxy-slow-spin 180s linear infinite;
+}
+
+/* ============================================================================
+ * Componentes Assinatura Galaxy
+ * ========================================================================== */
+
+.galaxy-mono {
+  font-family: var(--f-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  font-weight: 400;
+}
+
+.galaxy-display {
+  font-family: var(--f-display);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.galaxy-plate {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.galaxy-plate .rn {
+  font-family: var(--f-display);
+  color: var(--accent);
+  font-size: 1.35rem;
+  font-style: italic;
+  line-height: 1;
+}
+
+.galaxy-plate .rule {
+  flex: 1;
+  height: 1px;
+  background: var(--line-2);
+}
+
+.galaxy-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    border-color var(--d-3) var(--ease-expo),
+    transform var(--d-3) var(--ease-expo),
+    box-shadow var(--d-3) var(--ease-expo);
+}
+
+.galaxy-card-hover:hover {
+  border-color: var(--line-2);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow);
+}
+
+.galaxy-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  border-radius: var(--r-pill);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  font-family: var(--f-sans);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--d-2) var(--ease-quart),
+    transform var(--d-2) var(--ease-expo),
+    box-shadow var(--d-3) var(--ease-expo);
+}
+
+.galaxy-btn-primary:hover {
+  background: var(--cta-bg-h);
+  box-shadow:
+    0 0 0 6px color-mix(in oklab, var(--cta-bg) 18%, transparent),
+    0 10px 36px -8px var(--glow);
+}
+
+.galaxy-btn-primary:active {
+  transform: scale(0.98);
+}
+
+.galaxy-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+  background: transparent;
+  font-family: var(--f-sans);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    border-color var(--d-2) var(--ease-quart),
+    background-color var(--d-2) var(--ease-quart),
+    color var(--d-2) var(--ease-quart);
+}
+
+.galaxy-btn-ghost:hover {
+  border-color: var(--ink);
+  background: color-mix(in oklab, var(--accent) 7%, transparent);
+}
+
+.galaxy-row {
+  transition: background-color var(--d-2) var(--ease-quart);
+}
+
+.galaxy-row:hover {
+  background: color-mix(in oklab, var(--accent) 6%, transparent);
+}
+
+.galaxy-pulse {
+  position: relative;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.galaxy-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  animation: galaxy-ping 2.6s var(--ease-expo) infinite;
+}
+
+.galaxy-star-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--star);
+  box-shadow: 0 0 12px var(--glow);
+}
+
+/* Cursor Astronômico Galaxy */
+.galaxy-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+}
+
+.galaxy-cursor-dot {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--glow);
+  transition: opacity 0.2s ease;
+}
+
+.galaxy-cursor-ring {
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  transition:
+    width var(--d-2) var(--ease-expo),
+    height var(--d-2) var(--ease-expo),
+    margin var(--d-2) var(--ease-expo),
+    border-color var(--d-2),
+    background-color var(--d-2),
+    opacity 0.2s ease;
+}
+
+.galaxy-cursor-ring.is-hover {
+  width: 62px;
+  height: 62px;
+  margin: -31px 0 0 -31px;
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 10%, transparent);
+}
+
+.galaxy-cursor-ring.is-down {
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+}
+
+.galaxy-header {
+  background: color-mix(in oklab, var(--bg) 78%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border-bottom: 1px solid var(--line);
+}
+
+.galaxy-sidebar {
+  background: color-mix(in oklab, var(--bg-2) 90%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right: 1px solid var(--line);
+}
+
+/* Coluna de leitura protegida com sombra/véu suave contra ruído das estrelas */
+.galaxy-reading-sheet {
+  background: color-mix(in oklab, var(--bg) 84%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-1);
+  box-shadow: 0 0 90px 24px color-mix(in oklab, var(--bg) 82%, transparent);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Animações Assinatura Galaxy */
+@keyframes cx-rise {
+  0% {
+    transform: translateY(110%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes cx-fade-up {
+  0% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cx-plani {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) rotate(-12deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes galaxy-slow-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes galaxy-ping {
+  0% {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes galaxy-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(var(--dx, 10px), var(--dy, -14px), 0) rotate(var(--dr, 2.5deg));
+  }
+  66% {
+    transform: translate3d(calc(var(--dx, 10px) * -0.7), calc(var(--dy, -14px) * -0.6), 0)
+      rotate(calc(var(--dr, 2.5deg) * -1));
+  }
+}
+
+.galaxy-float-item {
+  animation: galaxy-drift var(--dur, 14s) ease-in-out infinite;
+  animation-delay: var(--delay, 0s);
+  will-change: transform;
+}
+
+.galaxy-fade-up {
+  animation: cx-fade-up 0.9s var(--ease-expo) both;
+}
+
+/* Compatibilidade com container de leitura longa */
+.scroll-area-principal {
+  scrollbar-gutter: stable;
+  scroll-padding-top: calc(var(--header-height) + 1.5rem);
+  scroll-padding-bottom: calc(var(--footer-height) + 1.5rem);
+}
+
+/* Prosa editorial otimizada para leitura longa */
+.prosa-leitura {
+  max-width: 68ch;
+  line-height: 1.78;
+  color: var(--ink-2);
+}
+
+/* Barra de rolagem discreta */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-3);
+}
+
+/* Respeito integral a usuários com preferência por movimento reduzido */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
