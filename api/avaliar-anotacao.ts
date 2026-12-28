@@ -24,21 +24,31 @@ interface RespostaAvaliacao {
   dicaProva: string;
 }
 
-const GEMINI_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+const MODELOS_GEMINI = ['gemini-2.5-flash', 'gemini-2.0-flash'];
 
 const SYSTEM_PROMPT = `Você é um professor especialista em Redes de Computadores, Infraestrutura de TI e preparação para concursos da banca Fundação Cesgranrio (Petrobras — Analista de Sistemas — Ênfase 5).
 
-Sua missão é avaliar a anotação escrita por um aluno sobre uma seção específica do curso, comparando-a com o conteúdo técnico oficial da seção fornecida.
+Avalie a anotação escrita por um aluno sobre uma seção do curso comparando-a com o conteúdo oficial da seção.
 
-Diretrizes obrigatórias:
-- Responda EXCLUSIVAMENTE em Português do Brasil.
-- Seja objetivo, técnico, construtivo e didático.
-- Atribua uma nota justa de 0 a 10 (pode usar 1 casa decimal) baseada na precisão técnica e cobertura dos conceitos essenciais da seção.
-- Em "pontosFortes", destaque acertos conceituais reais presentes na anotação.
-- Em "lacunasTecnicas", liste conceitos críticos da seção que o aluno omitiu ou explicou com imprecisão.
-- Em "ajustesEscrita", aponte apenas sugestões rápidas de clareza/português se houver erros relevantes; caso a escrita esteja clara, retorne uma lista vazia [].
-- Em "dicaProva", entregue 1 dica prática e específica de como a banca Cesgranrio costuma cobrar ou criar distratores sobre esse assunto.`;
+Responda EXCLUSIVAMENTE com um objeto JSON válido (sem markdown, sem comentários fora do JSON) seguindo exatamente esta estrutura:
+{
+  "nota": 8.5,
+  "resumoGeral": "Avaliação direta em 1 ou 2 frases em Português do Brasil.",
+  "pontosFortes": ["Acerto conceitual 1", "Acerto conceitual 2"],
+  "lacunasTecnicas": ["Conceito importante omitido ou impreciso"],
+  "ajustesEscrita": ["Sugestão rápida de clareza/português apenas se houver erro relevante, senão []"],
+  "dicaProva": "1 dica prática de como a banca Cesgranrio cobra esse assunto."
+}`;
+
+function extrairJsonLimpo(texto: string): string {
+  const limpo = texto.trim();
+  const matchBloco = limpo.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (matchBloco?.[1]) return matchBloco[1].trim();
+  const inicio = limpo.indexOf('{');
+  const fim = limpo.lastIndexOf('}');
+  if (inicio !== -1 && fim > inicio) return limpo.slice(inicio, fim + 1);
+  return limpo;
+}
 
 export default async function handler(req: VercelReq, res: VercelRes) {
   if (req.method !== 'POST') {
@@ -46,14 +56,20 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     return res.status(405).json({ erro: 'Método não permitido. Utilize POST.' });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     return res.status(500).json({
-      erro: 'Chave GEMINI_API_KEY não configurada no servidor.',
+      erro: 'Chave GEMINI_API_KEY não configurada nas variáveis de ambiente da Vercel.',
     });
   }
 
-  const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body ?? {}) as PayloadAvaliacao;
+  let body: PayloadAvaliacao = {};
+  try {
+    body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body ?? {}) as PayloadAvaliacao;
+  } catch {
+    return res.status(400).json({ erro: 'Corpo da requisição JSON inválido.' });
+  }
+
   const tituloSecao = typeof body.tituloSecao === 'string' ? body.tituloSecao.trim() : '';
   const conteudoSecao = typeof body.conteudoSecao === 'string' ? body.conteudoSecao.trim() : '';
   const anotacaoUsuario =
@@ -71,109 +87,127 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     });
   }
 
-  const promptUsuario = [
+  const promptCompleto = [
+    SYSTEM_PROMPT,
+    '',
     `TÍTULO DA SEÇÃO: ${tituloSecao}`,
     '',
-    'CONTEÚDO OFICIAL DA SEÇÃO (RESUMO TÉCNICO):',
-    conteudoSecao.slice(0, 12000),
+    'CONTEÚDO OFICIAL DA SEÇÃO:',
+    conteudoSecao.slice(0, 10000),
     '',
     'ANOTAÇÃO DO ALUNO:',
     anotacaoUsuario.slice(0, 4000),
   ].join('\n');
 
+  let ultimoStatus = 502;
+  let ultimoMotivo = 'O serviço do Gemini retornou um erro ao analisar sua anotação.';
+
   try {
-    const resposta = await fetch(`${GEMINI_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: SYSTEM_PROMPT }],
+    for (const modelo of MODELOS_GEMINI) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
+
+      const resposta = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
         },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: promptUsuario }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.3,
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'OBJECT',
-            properties: {
-              nota: { type: 'NUMBER' },
-              resumoGeral: { type: 'STRING' },
-              pontosFortes: { type: 'ARRAY', items: { type: 'STRING' } },
-              lacunasTecnicas: { type: 'ARRAY', items: { type: 'STRING' } },
-              ajustesEscrita: { type: 'ARRAY', items: { type: 'STRING' } },
-              dicaProva: { type: 'STRING' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: promptCompleto }],
             },
-            required: [
-              'nota',
-              'resumoGeral',
-              'pontosFortes',
-              'lacunasTecnicas',
-              'ajustesEscrita',
-              'dicaProva',
-            ],
+          ],
+          generationConfig: {
+            temperature: 0.3,
+            responseMimeType: 'application/json',
           },
-        },
-      }),
-    });
+        }),
+      });
 
-    if (resposta.status === 429) {
-      return res.status(429).json({
-        erro: 'Limite temporário de requisições da IA atingido. Aguarde alguns segundos e tente novamente.',
+      if (resposta.status === 429) {
+        return res.status(429).json({
+          erro: 'Limite temporário de requisições da API do Gemini atingido. Aguarde alguns segundos e tente novamente.',
+        });
+      }
+
+      if (!resposta.ok) {
+        const erroJson = (await resposta.json().catch(() => null)) as {
+          error?: { message?: string; status?: string };
+        } | null;
+        const msgGoogle = erroJson?.error?.message ?? `HTTP ${resposta.status}`;
+        console.error(`[Gemini ${modelo}] Erro ${resposta.status}:`, msgGoogle);
+        ultimoStatus = resposta.status;
+
+        if (
+          resposta.status === 400 &&
+          msgGoogle.toLowerCase().includes('api key not valid')
+        ) {
+          return res.status(401).json({
+            erro: 'A GEMINI_API_KEY configurada na Vercel é inválida. Verifique a chave no Google AI Studio.',
+          });
+        }
+
+        ultimoMotivo = `Gemini (${modelo}) retornou HTTP ${resposta.status}: ${msgGoogle}`;
+
+        // Tenta o modelo de fallback em caso de 404 (modelo indisponível) ou 503 (sobrecarga)
+        if (resposta.status === 404 || resposta.status === 503 || resposta.status === 500) {
+          continue;
+        }
+        break;
+      }
+
+      const dados = (await resposta.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
+      };
+
+      const textoBruto = dados.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!textoBruto) {
+        ultimoMotivo = 'Resposta vazia recebida do Gemini.';
+        continue;
+      }
+
+      const bruto = JSON.parse(extrairJsonLimpo(textoBruto)) as Partial<RespostaAvaliacao>;
+      const notaBruta = Number(bruto.nota);
+      const nota = Number.isFinite(notaBruta)
+        ? Math.max(0, Math.min(10, Math.round(notaBruta * 10) / 10))
+        : 0;
+
+      const resultado: RespostaAvaliacao = {
+        nota,
+        resumoGeral: typeof bruto.resumoGeral === 'string' ? bruto.resumoGeral.trim() : '',
+        pontosFortes: Array.isArray(bruto.pontosFortes)
+          ? bruto.pontosFortes.filter(
+              (x): x is string => typeof x === 'string' && x.trim().length > 0
+            )
+          : [],
+        lacunasTecnicas: Array.isArray(bruto.lacunasTecnicas)
+          ? bruto.lacunasTecnicas.filter(
+              (x): x is string => typeof x === 'string' && x.trim().length > 0
+            )
+          : [],
+        ajustesEscrita: Array.isArray(bruto.ajustesEscrita)
+          ? bruto.ajustesEscrita.filter(
+              (x): x is string => typeof x === 'string' && x.trim().length > 0
+            )
+          : [],
+        dicaProva: typeof bruto.dicaProva === 'string' ? bruto.dicaProva.trim() : '',
+      };
+
+      return res.status(200).json({
+        ...resultado,
+        avaliadoEmIso: new Date().toISOString(),
       });
     }
 
-    if (!resposta.ok) {
-      return res.status(502).json({
-        erro: 'O serviço do Gemini retornou um erro ao analisar sua anotação. Tente novamente.',
-      });
-    }
-
-    const dados = (await resposta.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-
-    const textoJson = dados.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!textoJson) {
-      return res.status(502).json({ erro: 'Resposta vazia recebida da IA.' });
-    }
-
-    const bruto = JSON.parse(textoJson) as Partial<RespostaAvaliacao>;
-    const notaBruta = Number(bruto.nota);
-    const nota = Number.isFinite(notaBruta)
-      ? Math.max(0, Math.min(10, Math.round(notaBruta * 10) / 10))
-      : 0;
-
-    const resultado: RespostaAvaliacao = {
-      nota,
-      resumoGeral: typeof bruto.resumoGeral === 'string' ? bruto.resumoGeral.trim() : '',
-      pontosFortes: Array.isArray(bruto.pontosFortes)
-        ? bruto.pontosFortes.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
-        : [],
-      lacunasTecnicas: Array.isArray(bruto.lacunasTecnicas)
-        ? bruto.lacunasTecnicas.filter(
-            (x): x is string => typeof x === 'string' && x.trim().length > 0
-          )
-        : [],
-      ajustesEscrita: Array.isArray(bruto.ajustesEscrita)
-        ? bruto.ajustesEscrita.filter(
-            (x): x is string => typeof x === 'string' && x.trim().length > 0
-          )
-        : [],
-      dicaProva: typeof bruto.dicaProva === 'string' ? bruto.dicaProva.trim() : '',
-    };
-
-    return res.status(200).json({
-      ...resultado,
-      avaliadoEmIso: new Date().toISOString(),
+    return res.status(ultimoStatus >= 400 && ultimoStatus < 600 ? ultimoStatus : 502).json({
+      erro: ultimoMotivo,
     });
-  } catch {
+  } catch (err) {
+    console.error('[avaliar-anotacao] Exceção:', err);
     return res.status(500).json({
       erro: 'Erro interno ao processar a avaliação com o Gemini.',
     });
