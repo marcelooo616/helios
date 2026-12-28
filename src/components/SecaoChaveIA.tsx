@@ -13,9 +13,12 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  PROVEDORES_IA,
+  obterInfoProvedor,
   obterStatusChaveIA,
   removerChaveIA,
   salvarChaveIA,
+  type ProvedorIA,
   type StatusChaveIA,
 } from '../services/chaveIAUsuario';
 
@@ -37,16 +40,19 @@ function formatarDataHoraPtBr(iso: string | null): string | null {
 }
 
 /**
- * Painel BYOK (Bring Your Own Key) para gerenciamento da chave pessoal do Google Gemini.
+ * Painel BYOK (Bring Your Own Key) multi-provedor para gerenciamento da chave pessoal de IA.
+ * Suporta Google Gemini, Groq, OpenAI, Anthropic e OpenRouter.
  * A chave nunca é armazenada no navegador: é enviada diretamente ao servidor para validação
  * ao vivo e criptografia AES-256-GCM vinculada à conta autenticada.
  */
 export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
   const [status, setStatus] = useState<StatusChaveIA>({
     configurada: false,
+    provider: null,
     keyHint: null,
     atualizadoEm: null,
   });
+  const [provedorSelecionado, setProvedorSelecionado] = useState<ProvedorIA>('gemini');
   const [carregandoStatus, setCarregandoStatus] = useState(true);
   const [apiKey, setApiKey] = useState('');
   const [mostrarChave, setMostrarChave] = useState(false);
@@ -66,6 +72,9 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
 
       if (res.ok) {
         setStatus(res.status);
+        if (res.status.provider) {
+          setProvedorSelecionado(res.status.provider);
+        }
         setErroInline(null);
       } else {
         setErroInline(res.erro);
@@ -79,12 +88,15 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
     };
   }, []);
 
+  const infoSelecionado = obterInfoProvedor(provedorSelecionado);
+  const infoAtivo = obterInfoProvedor(status.provider);
+
   const lidarComSalvar = async (e: React.FormEvent) => {
     e.preventDefault();
     const chaveLimpa = apiKey.trim();
 
     if (!chaveLimpa) {
-      setErroInline('Cole sua chave de API do Google AI Studio antes de salvar.');
+      setErroInline(`Cole sua chave de API (${infoSelecionado.nome}) antes de salvar.`);
       return;
     }
 
@@ -93,11 +105,11 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
     setConfirmandoRemocao(false);
 
     try {
-      const res = await salvarChaveIA(chaveLimpa);
+      const res = await salvarChaveIA(chaveLimpa, provedorSelecionado);
 
       if (!res.ok) {
         setErroInline(res.erro);
-        aoNotificar?.('erro', 'Falha ao validar chave Gemini', res.erro);
+        aoNotificar?.('erro', `Falha ao validar chave (${infoSelecionado.nome})`, res.erro);
         return;
       }
 
@@ -108,7 +120,7 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
       setGuiaAberto(false);
       aoNotificar?.(
         'sucesso',
-        'Chave Gemini ativada',
+        `Chave ${infoSelecionado.nome} ativada`,
         'Sua chave pessoal foi validada e criptografada com segurança na sua conta.'
       );
     } finally {
@@ -133,7 +145,7 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
       setConfirmandoRemocao(false);
       aoNotificar?.(
         'info',
-        'Chave Gemini removida',
+        'Chave de IA removida',
         'A chave pessoal foi excluída permanentemente do servidor.'
       );
     } finally {
@@ -154,13 +166,13 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
         <div className="space-y-1">
           <p className="galaxy-mono inline-flex items-center gap-1.5 text-[var(--accent)]">
             <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Inteligência Artificial · BYOK</span>
+            <span>Inteligência Artificial · BYOK Multi-Provedor</span>
           </p>
           <h2
             id="titulo-secao-chave-ia"
             className="galaxy-display text-2xl font-medium text-[var(--ink)]"
           >
-            Chave Pessoal do Google Gemini (BYOK)
+            Chave Pessoal de IA (BYOK)
           </h2>
         </div>
 
@@ -173,7 +185,7 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
           ) : status.configurada ? (
             <span className="galaxy-mono inline-flex items-center gap-1.5 rounded-full border border-[var(--success)]/45 bg-[var(--success)]/12 px-3 py-1 text-[10px] text-[var(--success)]">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Chave pessoal ativa</span>
+              <span>{infoAtivo.nome} ativa</span>
             </span>
           ) : (
             <span className="galaxy-mono inline-flex items-center gap-1.5 rounded-full border border-[var(--line-2)] bg-[var(--bg-2)]/70 px-3 py-1 text-[10px] text-[var(--ink-3)]">
@@ -187,19 +199,23 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
       <p className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--ink-2)]">
         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
         <span>
-          Sua chave é criptografada no servidor com AES-256-GCM vinculada à sua conta, nunca fica
-          salva no navegador e nunca é incluída em backups JSON.
+          Escolha seu provedor de IA preferido e cadastre sua chave pessoal. Ela é criptografada no
+          servidor com AES-256-GCM vinculada à sua conta, nunca fica salva no navegador e nunca é
+          incluída em backups JSON.
         </span>
       </p>
 
-      {/* Metadados da chave ativa (hint mascarado + última atualização) */}
+      {/* Metadados da chave ativa (provedor + hint mascarado + última atualização) */}
       {!carregandoStatus && status.configurada && (
         <div className="flex flex-col gap-3 rounded-[2px] border border-[var(--line)] bg-[var(--bg-2)]/65 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <p className="galaxy-mono text-[10px] text-[var(--ink-3)]">Chave vinculada</p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="rounded-[2px] border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-2 py-0.5 font-mono text-[10px] text-[var(--accent)]">
+                {infoAtivo.nome}
+              </span>
               <span className="font-mono text-xs font-medium text-[var(--ink)]">
-                {status.keyHint ?? 'AIza...****'}
+                {status.keyHint ?? '****'}
               </span>
               {dataAtualizacaoFormatada && (
                 <span className="font-mono text-[11px] text-[var(--ink-3)]">
@@ -249,20 +265,68 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
         </div>
       )}
 
+      {/* Seletor de Provedor */}
+      <div className="space-y-2">
+        <p className="galaxy-mono text-[var(--ink-3)]">Selecione o provedor de IA</p>
+        <div
+          role="radiogroup"
+          aria-label="Provedor de Inteligência Artificial"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {PROVEDORES_IA.map((prov) => {
+            const ativo = provedorSelecionado === prov.id;
+            return (
+              <button
+                key={prov.id}
+                type="button"
+                role="radio"
+                aria-checked={ativo}
+                disabled={salvando || removendo}
+                onClick={() => {
+                  setProvedorSelecionado(prov.id);
+                  setErroInline(null);
+                }}
+                className={`flex flex-col items-start gap-1 rounded-[2px] border px-3.5 py-2.5 text-left transition-colors ${
+                  ativo
+                    ? 'border-[var(--accent)] bg-[var(--accent)]/12'
+                    : 'border-[var(--line)] bg-[var(--bg-2)]/50 hover:border-[var(--line-2)]'
+                }`}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span
+                    className={`text-xs font-medium ${
+                      ativo ? 'text-[var(--accent)]' : 'text-[var(--ink)]'
+                    }`}
+                  >
+                    {prov.nome}
+                  </span>
+                  <span className="galaxy-mono text-[9px] text-[var(--ink-3)]">
+                    {prov.tagCusto}
+                  </span>
+                </div>
+                <span className="text-[11px] text-[var(--ink-3)]">{prov.subtitulo}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Formulário de cadastro / substituição */}
       <form onSubmit={lidarComSalvar} className="space-y-4">
         <div className="space-y-1.5">
           <label
-            htmlFor="input-chave-gemini-byok"
+            htmlFor="input-chave-ia-byok"
             className="galaxy-mono block text-[var(--ink-3)]"
           >
-            {status.configurada ? 'Substituir chave da API do Google Gemini' : 'Chave da API do Google Gemini'}
+            {status.configurada
+              ? `Substituir chave (${infoSelecionado.nome})`
+              : `Chave da API — ${infoSelecionado.nome}`}
           </label>
 
           <div className="relative">
             <input
-              id="input-chave-gemini-byok"
-              name="gemini-api-key-byok"
+              id="input-chave-ia-byok"
+              name="ia-api-key-byok"
               type={mostrarChave ? 'text' : 'password'}
               value={apiKey}
               onChange={(e) => {
@@ -272,7 +336,7 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
               autoComplete="off"
               spellCheck={false}
               disabled={salvando || removendo}
-              placeholder="Cole sua chave do Google AI Studio (ex.: AIza...)"
+              placeholder={infoSelecionado.placeholder}
               className="w-full rounded-[2px] border border-[var(--line-2)] bg-[var(--bg-2)]/70 py-2.5 pl-3.5 pr-11 font-mono text-xs text-[var(--ink)] placeholder:font-sans placeholder:text-[var(--ink-3)] focus:border-[var(--accent)] disabled:opacity-60"
             />
             <button
@@ -310,7 +374,7 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
             {salvando ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                <span>Validando no Google Gemini...</span>
+                <span>Validando em {infoSelecionado.nome}...</span>
               </>
             ) : (
               <>
@@ -322,7 +386,7 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
         </div>
       </form>
 
-      {/* Guia expansível (Acordeão) */}
+      {/* Guia expansível (Acordeão) dinâmico conforme o provedor escolhido */}
       <div className="overflow-hidden rounded-[2px] border border-[var(--line)] bg-[var(--bg-2)]/45">
         <button
           type="button"
@@ -332,7 +396,7 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
         >
           <span className="inline-flex items-center gap-2 text-xs font-medium text-[var(--ink)]">
             <BookOpen className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-            <span>Como gerar sua chave gratuita no Google AI Studio</span>
+            <span>Como gerar sua chave em {infoSelecionado.nomeConsole}</span>
           </span>
           <ChevronDown
             className={`h-4 w-4 shrink-0 text-[var(--ink-3)] transition-transform duration-200 ${
@@ -346,33 +410,21 @@ export function SecaoChaveIA({ aoNotificar }: SecaoChaveIAProps) {
           <div className="space-y-3 border-t border-[var(--line)] px-4 py-4 text-xs leading-relaxed text-[var(--ink-2)]">
             <ol className="list-decimal space-y-2.5 pl-4 marker:font-mono marker:text-[var(--accent)]">
               <li>
-                Acesse o{' '}
+                Acesse{' '}
                 <a
-                  href="https://aistudio.google.com/apikey"
+                  href={infoSelecionado.urlConsole}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 font-medium text-[var(--accent)] underline decoration-[var(--accent)]/40 underline-offset-2 transition-colors hover:decoration-[var(--accent)]"
                 >
-                  <span>Google AI Studio</span>
+                  <span>{infoSelecionado.nomeConsole}</span>
                   <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>{' '}
-                com sua conta Google.
+                </a>
+                .
               </li>
-              <li>
-                Clique em <strong className="font-semibold text-[var(--ink)]">Create API Key</strong>{' '}
-                (Criar chave de API) e selecione ou crie um projeto.
-              </li>
-              <li>
-                Copie a chave gerada (começa com{' '}
-                <code className="rounded-[2px] border border-[var(--line)] bg-[var(--bg-2)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
-                  AIza...
-                </code>
-                ).
-              </li>
-              <li>
-                Cole no campo acima e clique em{' '}
-                <strong className="font-semibold text-[var(--ink)]">Testar e salvar chave</strong>.
-              </li>
+              {infoSelecionado.passosGuia.slice(1).map((passo, idx) => (
+                <li key={idx}>{passo}</li>
+              ))}
             </ol>
           </div>
         )}

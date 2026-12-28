@@ -1,7 +1,109 @@
 import { supabase } from '../lib/supabase';
 
+export type ProvedorIA = 'gemini' | 'groq' | 'openai' | 'anthropic' | 'openrouter';
+
+export interface InfoProvedorIA {
+  id: ProvedorIA;
+  nome: string;
+  subtitulo: string;
+  tagCusto: string;
+  placeholder: string;
+  prefixoExemplo: string;
+  urlConsole: string;
+  nomeConsole: string;
+  passosGuia: string[];
+}
+
+export const PROVEDORES_IA: readonly InfoProvedorIA[] = [
+  {
+    id: 'gemini',
+    nome: 'Google Gemini',
+    subtitulo: 'Gemini 3 / 2.5 Flash',
+    tagCusto: 'Gratuito',
+    placeholder: 'Cole sua chave do Google AI Studio (ex.: AIza... ou AQ...)',
+    prefixoExemplo: 'AIza...',
+    urlConsole: 'https://aistudio.google.com/apikey',
+    nomeConsole: 'Google AI Studio',
+    passosGuia: [
+      'Acesse o Google AI Studio com sua conta Google.',
+      'Clique em Create API Key (Criar chave de API) e selecione ou crie um projeto.',
+      'Copie a chave gerada.',
+      'Cole no campo acima e clique em Testar e salvar chave.',
+    ],
+  },
+  {
+    id: 'groq',
+    nome: 'Groq',
+    subtitulo: 'Llama 3.3 70B (Ultra-rápido)',
+    tagCusto: 'Gratuito',
+    placeholder: 'Cole sua chave da Groq (ex.: gsk_...)',
+    prefixoExemplo: 'gsk_...',
+    urlConsole: 'https://console.groq.com/keys',
+    nomeConsole: 'Groq Console',
+    passosGuia: [
+      'Crie ou acesse sua conta no Groq Console.',
+      'No menu API Keys, clique em Create API Key e informe um nome (ex.: Helios).',
+      'Copie a chave gerada (começa com gsk_).',
+      'Cole no campo acima e clique em Testar e salvar chave.',
+    ],
+  },
+  {
+    id: 'openai',
+    nome: 'OpenAI',
+    subtitulo: 'GPT-4o-mini / GPT-4.1-mini',
+    tagCusto: 'Créditos',
+    placeholder: 'Cole sua chave da OpenAI (ex.: sk-proj-...)',
+    prefixoExemplo: 'sk-...',
+    urlConsole: 'https://platform.openai.com/api-keys',
+    nomeConsole: 'OpenAI Platform',
+    passosGuia: [
+      'Acesse a OpenAI Platform e faça login.',
+      'Em API Keys, clique em Create new secret key.',
+      'Copie a chave gerada (começa com sk-).',
+      'Cole no campo acima e clique em Testar e salvar chave.',
+    ],
+  },
+  {
+    id: 'anthropic',
+    nome: 'Anthropic',
+    subtitulo: 'Claude 3.5 Haiku',
+    tagCusto: 'Créditos',
+    placeholder: 'Cole sua chave da Anthropic (ex.: sk-ant-...)',
+    prefixoExemplo: 'sk-ant-...',
+    urlConsole: 'https://console.anthropic.com/settings/keys',
+    nomeConsole: 'Anthropic Console',
+    passosGuia: [
+      'Acesse o Anthropic Console e faça login.',
+      'Em API Keys, clique em Create Key.',
+      'Copie a chave gerada (começa com sk-ant-).',
+      'Cole no campo acima e clique em Testar e salvar chave.',
+    ],
+  },
+  {
+    id: 'openrouter',
+    nome: 'OpenRouter',
+    subtitulo: 'Multi-modelos em uma chave',
+    tagCusto: 'Gratuito / Pago',
+    placeholder: 'Cole sua chave do OpenRouter (ex.: sk-or-v1-...)',
+    prefixoExemplo: 'sk-or-...',
+    urlConsole: 'https://openrouter.ai/keys',
+    nomeConsole: 'OpenRouter Keys',
+    passosGuia: [
+      'Acesse o OpenRouter e entre com sua conta.',
+      'Na aba Keys, clique em Create Key.',
+      'Copie a chave gerada (começa com sk-or-).',
+      'Cole no campo acima e clique em Testar e salvar chave.',
+    ],
+  },
+] as const;
+
+export function obterInfoProvedor(provider: ProvedorIA | null | undefined): InfoProvedorIA {
+  return PROVEDORES_IA.find((p) => p.id === provider) ?? PROVEDORES_IA[0];
+}
+
 export interface StatusChaveIA {
   configurada: boolean;
+  provider: ProvedorIA | null;
   keyHint: string | null;
   atualizadoEm: string | null;
 }
@@ -23,8 +125,14 @@ async function obterAccessToken(): Promise<string | null> {
 }
 
 function extrairStatusResposta(dados: Partial<StatusChaveIA>): StatusChaveIA {
+  const providerValido =
+    dados.provider && PROVEDORES_IA.some((p) => p.id === dados.provider)
+      ? dados.provider
+      : null;
+
   return {
     configurada: Boolean(dados.configurada),
+    provider: providerValido,
     keyHint: typeof dados.keyHint === 'string' ? dados.keyHint : null,
     atualizadoEm: typeof dados.atualizadoEm === 'string' ? dados.atualizadoEm : null,
   };
@@ -77,9 +185,12 @@ export async function obterStatusChaveIA(): Promise<ResultadoChaveIA> {
 }
 
 /**
- * Valida, criptografa no servidor e salva a chave BYOK do Google Gemini do usuário.
+ * Valida, criptografa no servidor e salva a chave BYOK do provedor selecionado.
  */
-export async function salvarChaveIA(apiKey: string): Promise<ResultadoChaveIA> {
+export async function salvarChaveIA(
+  apiKey: string,
+  provider: ProvedorIA = 'gemini'
+): Promise<ResultadoChaveIA> {
   const token = await obterAccessToken();
   if (!token) {
     return {
@@ -96,7 +207,7 @@ export async function salvarChaveIA(apiKey: string): Promise<ResultadoChaveIA> {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ apiKey: apiKey.trim() }),
+      body: JSON.stringify({ apiKey: apiKey.trim(), provider }),
     });
 
     const dados = (await resp.json().catch(() => ({}))) as Partial<StatusChaveIA> & {
@@ -108,7 +219,7 @@ export async function salvarChaveIA(apiKey: string): Promise<ResultadoChaveIA> {
       return {
         ok: false,
         codigo: dados.codigo,
-        erro: dados.erro ?? 'Não foi possível salvar sua chave da API do Google Gemini.',
+        erro: dados.erro ?? 'Não foi possível salvar sua chave de API.',
       };
     }
 
@@ -154,7 +265,7 @@ export async function removerChaveIA(): Promise<ResultadoChaveIA> {
       return {
         ok: false,
         codigo: dados.codigo,
-        erro: dados.erro ?? 'Não foi possível remover sua chave da API do Google Gemini.',
+        erro: dados.erro ?? 'Não foi possível remover sua chave de API.',
       };
     }
 

@@ -32,7 +32,7 @@ interface BlocoAnotacoesSecaoProps {
 }
 
 interface AvisoChaveIAState {
-  codigo: 'CHAVE_NAO_CONFIGURADA' | 'CHAVE_GEMINI_INVALIDA';
+  codigo: 'CHAVE_NAO_CONFIGURADA' | 'CHAVE_GEMINI_INVALIDA' | 'CHAVE_IA_INVALIDA';
   mensagem: string;
 }
 
@@ -119,13 +119,14 @@ export function BlocoAnotacoesSecao({
       if (!resultado.ok || !resultado.feedback) {
         if (
           resultado.codigo === 'CHAVE_NAO_CONFIGURADA' ||
-          resultado.codigo === 'CHAVE_GEMINI_INVALIDA'
+          resultado.codigo === 'CHAVE_GEMINI_INVALIDA' ||
+          resultado.codigo === 'CHAVE_IA_INVALIDA'
         ) {
           setAvisoChaveIA({
             codigo: resultado.codigo,
             mensagem:
               resultado.erro ??
-              'Cadastre ou atualize sua chave pessoal gratuita do Google Gemini nas configurações da conta para avaliar anotações.',
+              'Cadastre ou atualize sua chave pessoal de IA (Gemini, Groq, OpenAI, Claude ou OpenRouter) nas configurações da conta para avaliar anotações.',
           });
         }
         aoNotificar?.('erro', 'Falha na avaliação', resultado.erro);
@@ -230,7 +231,7 @@ export function BlocoAnotacoesSecao({
                 ) : (
                   <>
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{feedback ? 'Reavaliar com Gemini' : 'Avaliar com Gemini'}</span>
+                    <span>{feedback ? 'Reavaliar com IA' : 'Avaliar com IA'}</span>
                   </>
                 )}
               </button>
@@ -259,9 +260,10 @@ export function BlocoAnotacoesSecao({
                   />
                   <div className="space-y-1">
                     <p className="galaxy-mono text-[10px] text-[var(--accent)]">
-                      {avisoChaveIA.codigo === 'CHAVE_GEMINI_INVALIDA'
-                        ? 'Chave Gemini inválida ou revogada'
-                        : 'Chave pessoal do Google Gemini necessária'}
+                      {avisoChaveIA.codigo === 'CHAVE_GEMINI_INVALIDA' ||
+                      avisoChaveIA.codigo === 'CHAVE_IA_INVALIDA'
+                        ? 'Chave de IA inválida ou revogada'
+                        : 'Chave pessoal de IA necessária'}
                     </p>
                     <p className="text-xs leading-relaxed text-[var(--ink)]">
                       {avisoChaveIA.mensagem}
@@ -276,7 +278,7 @@ export function BlocoAnotacoesSecao({
                     className="galaxy-btn-primary shrink-0 px-4 py-2 text-xs"
                   >
                     <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Configurar minha chave Gemini</span>
+                    <span>Configurar minha chave de IA</span>
                   </button>
                 )}
               </div>
@@ -299,7 +301,7 @@ export function BlocoAnotacoesSecao({
                 <div className="min-w-0 flex-1">
                   <p className="galaxy-mono inline-flex items-center gap-1.5 text-[10px] text-[var(--accent)]">
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    <span>Avaliação Gemini · Padrão Cesgranrio</span>
+                    <span>Avaliação por IA · Padrão Cesgranrio</span>
                   </p>
                   <p className="mt-1.5 text-xs leading-relaxed text-[var(--ink)]">
                     {feedback.resumoGeral}

@@ -1,5 +1,10 @@
 import { descriptografarChave } from './_lib/criptografiaChave.js';
 import {
+  chamarModeloAvaliacao,
+  ehProvedorValido,
+  type ProvedorIA,
+} from './_lib/provedoresIA.js';
+import {
   aplicarCabecalhosSeguranca,
   autenticarUsuarioRequisicao,
   type VercelReq,
@@ -28,30 +33,6 @@ interface LinhaChaveUsuario {
   provider: string;
 }
 
-const MODELOS_GEMINI = ['gemini-3.0-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
-
-async function descobrirModeloFlashDisponivel(apiKey: string): Promise<string | null> {
-  try {
-    const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-      headers: { 'x-goog-api-key': apiKey },
-    });
-    if (!resp.ok) return null;
-    const data = (await resp.json()) as {
-      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
-    };
-    const candidatos = (data.models ?? [])
-      .filter((m) => m.supportedGenerationMethods?.includes('generateContent') && m.name)
-      .map((m) => m.name!.replace(/^models\//, ''));
-    return (
-      candidatos.find((n) => n.includes('flash') && !n.includes('image') && !n.includes('audio')) ??
-      candidatos[0] ??
-      null
-    );
-  } catch {
-    return null;
-  }
-}
-
 const SYSTEM_PROMPT = `Você é um professor especialista em Redes de Computadores, Infraestrutura de TI e preparação para concursos da banca Fundação Cesgranrio (Petrobras — Analista de Sistemas — Ênfase 5).
 
 Avalie a anotação escrita por um aluno sobre uma seção do curso comparando-a com o conteúdo oficial da seção.
@@ -74,22 +55,6 @@ function extrairJsonLimpo(texto: string): string {
   const fim = limpo.lastIndexOf('}');
   if (inicio !== -1 && fim > inicio) return limpo.slice(inicio, fim + 1);
   return limpo;
-}
-
-function indicaChaveGeminiInvalida(status: number, mensagemGoogle: string): boolean {
-  if (status === 401 || status === 403) {
-    return true;
-  }
-  if (status === 400) {
-    const lower = mensagemGoogle.toLowerCase();
-    return (
-      lower.includes('api key not valid') ||
-      lower.includes('api_key_invalid') ||
-      lower.includes('invalid api key') ||
-      lower.includes('api key expired')
-    );
-  }
-  return false;
 }
 
 export default async function handler(req: VercelReq, res: VercelRes) {
@@ -124,9 +89,11 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   }
 
   let apiKey = '';
+  let provider: ProvedorIA = 'gemini';
   const chaveUsuario = registroChave as LinhaChaveUsuario | null;
 
   if (chaveUsuario) {
+    provider = ehProvedorValido(chaveUsuario.provider) ? chaveUsuario.provider : 'gemini';
     try {
       apiKey = descriptografarChave(
         {
@@ -135,7 +102,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
           authTag: chaveUsuario.auth_tag,
         },
         user.id,
-        chaveUsuario.provider || 'gemini'
+        provider
       );
     } catch {
       return res.status(500).json({
@@ -148,10 +115,11 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     if (!fallbackServidor) {
       return res.status(403).json({
         codigo: 'CHAVE_NAO_CONFIGURADA',
-        erro: 'Você ainda não configurou sua chave da API do Google Gemini. Acesse Perfil > Configurações para cadastrar sua chave pessoal.',
+        erro: 'Você ainda não configurou sua chave de API de IA. Acesse Perfil > Configurações para cadastrar sua chave pessoal (Gemini, Groq, OpenAI, Claude ou OpenRouter).',
       });
     }
     apiKey = fallbackServidor;
+    provider = 'gemini';
   }
 
   let body: PayloadAvaliacao = {};
@@ -178,9 +146,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     });
   }
 
-  const promptCompleto = [
-    SYSTEM_PROMPT,
-    '',
+  const promptUsuario = [
     `TÍTULO DA SEÇÃO: ${tituloSecao}`,
     '',
     'CONTEÚDO OFICIAL DA SEÇÃO:',
@@ -190,125 +156,50 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     anotacaoUsuario.slice(0, 4000),
   ].join('\n');
 
-  let ultimoStatus = 502;
-  let ultimoMotivo = 'O serviço do Gemini retornou um erro ao analisar sua anotação.';
-
   try {
-    const filaModelos = [...MODELOS_GEMINI];
-    let descobriuDinamico = false;
+    const chamada = await chamarModeloAvaliacao(provider, apiKey, SYSTEM_PROMPT, promptUsuario);
 
-    for (let idx = 0; idx < filaModelos.length; idx++) {
-      const modelo = filaModelos[idx];
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
-
-      const resposta = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: promptCompleto }],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.3,
-            responseMimeType: 'application/json',
-          },
-        }),
-      });
-
-      if (resposta.status === 429) {
-        return res.status(429).json({
-          codigo: 'LIMITE_REQUISICOES',
-          erro: 'Limite temporário de requisições da API do Gemini atingido. Aguarde alguns segundos e tente novamente.',
-        });
-      }
-
-      if (!resposta.ok) {
-        const erroJson = (await resposta.json().catch(() => null)) as {
-          error?: { message?: string; status?: string };
-        } | null;
-        const msgGoogle = erroJson?.error?.message ?? `HTTP ${resposta.status}`;
-        ultimoStatus = resposta.status;
-
-        if (indicaChaveGeminiInvalida(resposta.status, msgGoogle)) {
-          return res.status(401).json({
-            codigo: 'CHAVE_GEMINI_INVALIDA',
-            erro: 'Sua chave do Google Gemini foi rejeitada ou revogada. Atualize-a em Perfil > Configurações.',
-          });
-        }
-
-        ultimoMotivo = `Gemini (${modelo}) retornou HTTP ${resposta.status}.`;
-
-        // Tenta o modelo de fallback em caso de 404 (modelo indisponível) ou 503 (sobrecarga)
-        if (resposta.status === 404 || resposta.status === 503 || resposta.status === 500) {
-          if (idx === filaModelos.length - 1 && !descobriuDinamico) {
-            descobriuDinamico = true;
-            const dinamico = await descobrirModeloFlashDisponivel(apiKey);
-            if (dinamico && !filaModelos.includes(dinamico)) {
-              filaModelos.push(dinamico);
-            }
-          }
-          continue;
-        }
-        break;
-      }
-
-      const dados = (await resposta.json()) as {
-        candidates?: Array<{
-          content?: { parts?: Array<{ text?: string }> };
-        }>;
-      };
-
-      const textoBruto = dados.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!textoBruto) {
-        ultimoMotivo = 'Resposta vazia recebida do Gemini.';
-        continue;
-      }
-
-      const bruto = JSON.parse(extrairJsonLimpo(textoBruto)) as Partial<RespostaAvaliacao>;
-      const notaBruta = Number(bruto.nota);
-      const nota = Number.isFinite(notaBruta)
-        ? Math.max(0, Math.min(10, Math.round(notaBruta * 10) / 10))
-        : 0;
-
-      const resultado: RespostaAvaliacao = {
-        nota,
-        resumoGeral: typeof bruto.resumoGeral === 'string' ? bruto.resumoGeral.trim() : '',
-        pontosFortes: Array.isArray(bruto.pontosFortes)
-          ? bruto.pontosFortes.filter(
-              (x): x is string => typeof x === 'string' && x.trim().length > 0
-            )
-          : [],
-        lacunasTecnicas: Array.isArray(bruto.lacunasTecnicas)
-          ? bruto.lacunasTecnicas.filter(
-              (x): x is string => typeof x === 'string' && x.trim().length > 0
-            )
-          : [],
-        ajustesEscrita: Array.isArray(bruto.ajustesEscrita)
-          ? bruto.ajustesEscrita.filter(
-              (x): x is string => typeof x === 'string' && x.trim().length > 0
-            )
-          : [],
-        dicaProva: typeof bruto.dicaProva === 'string' ? bruto.dicaProva.trim() : '',
-      };
-
-      return res.status(200).json({
-        ...resultado,
-        avaliadoEmIso: new Date().toISOString(),
+    if (!chamada.ok) {
+      return res.status(chamada.status).json({
+        codigo: chamada.codigo,
+        erro: chamada.erro,
       });
     }
 
-    return res.status(ultimoStatus >= 400 && ultimoStatus < 600 ? ultimoStatus : 502).json({
-      erro: ultimoMotivo,
+    const bruto = JSON.parse(extrairJsonLimpo(chamada.textoBruto)) as Partial<RespostaAvaliacao>;
+    const notaBruta = Number(bruto.nota);
+    const nota = Number.isFinite(notaBruta)
+      ? Math.max(0, Math.min(10, Math.round(notaBruta * 10) / 10))
+      : 0;
+
+    const resultado: RespostaAvaliacao = {
+      nota,
+      resumoGeral: typeof bruto.resumoGeral === 'string' ? bruto.resumoGeral.trim() : '',
+      pontosFortes: Array.isArray(bruto.pontosFortes)
+        ? bruto.pontosFortes.filter(
+            (x): x is string => typeof x === 'string' && x.trim().length > 0
+          )
+        : [],
+      lacunasTecnicas: Array.isArray(bruto.lacunasTecnicas)
+        ? bruto.lacunasTecnicas.filter(
+            (x): x is string => typeof x === 'string' && x.trim().length > 0
+          )
+        : [],
+      ajustesEscrita: Array.isArray(bruto.ajustesEscrita)
+        ? bruto.ajustesEscrita.filter(
+            (x): x is string => typeof x === 'string' && x.trim().length > 0
+          )
+        : [],
+      dicaProva: typeof bruto.dicaProva === 'string' ? bruto.dicaProva.trim() : '',
+    };
+
+    return res.status(200).json({
+      ...resultado,
+      avaliadoEmIso: new Date().toISOString(),
     });
   } catch {
     return res.status(500).json({
-      erro: 'Erro interno ao processar a avaliação com o Gemini.',
+      erro: 'Erro interno ao processar a avaliação com o provedor de IA.',
     });
   }
 }

@@ -4,6 +4,11 @@ import {
   gerarKeyHint,
 } from './_lib/criptografiaChave.js';
 import {
+  ehProvedorValido,
+  validarChaveNoProvedor,
+  type ProvedorIA,
+} from './_lib/provedoresIA.js';
+import {
   aplicarCabecalhosSeguranca,
   autenticarUsuarioRequisicao,
   obterCabecalho,
@@ -13,57 +18,17 @@ import {
 
 interface PayloadSalvarChave {
   apiKey?: unknown;
+  provider?: unknown;
 }
 
 interface LinhaChaveStatus {
+  provider: string;
   key_hint: string;
   atualizado_em: string;
 }
 
-const TAMANHO_MIN_CHAVE = 20;
-const TAMANHO_MAX_CHAVE = 256;
-const TIMEOUT_VALIDACAO_MS = 8000;
-
-async function validarChaveNoGemini(
-  apiKey: string
-): Promise<{ ok: true } | { ok: false; status: 400 | 502; codigo: string; erro: string }> {
-  try {
-    const resposta = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
-      method: 'GET',
-      headers: {
-        'x-goog-api-key': apiKey,
-      },
-      signal: AbortSignal.timeout(TIMEOUT_VALIDACAO_MS),
-    });
-
-    if (resposta.ok) {
-      return { ok: true };
-    }
-
-    if (resposta.status === 400 || resposta.status === 401 || resposta.status === 403) {
-      return {
-        ok: false,
-        status: 400,
-        codigo: 'CHAVE_INVALIDA',
-        erro: 'Chave da API do Google Gemini inválida ou sem permissão. Verifique no Google AI Studio.',
-      };
-    }
-
-    return {
-      ok: false,
-      status: 502,
-      codigo: 'ERRO_VALIDACAO_EXTERNA',
-      erro: 'Não foi possível validar a chave junto ao Google Gemini agora. Tente novamente.',
-    };
-  } catch {
-    return {
-      ok: false,
-      status: 502,
-      codigo: 'ERRO_VALIDACAO_EXTERNA',
-      erro: 'Não foi possível validar a chave junto ao Google Gemini agora. Tente novamente.',
-    };
-  }
-}
+const TAMANHO_MIN_CHAVE = 16;
+const TAMANHO_MAX_CHAVE = 320;
 
 export default async function handler(req: VercelReq, res: VercelRes) {
   aplicarCabecalhosSeguranca(res);
@@ -90,7 +55,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   if (metodo === 'GET') {
     const { data, error } = await supabase
       .from('user_ai_keys')
-      .select('key_hint, atualizado_em')
+      .select('provider, key_hint, atualizado_em')
       .eq('user_id', user.id)
       .maybeSingle();
 
@@ -102,8 +67,12 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     }
 
     const registro = data as LinhaChaveStatus | null;
+    const providerValido =
+      registro && ehProvedorValido(registro.provider) ? registro.provider : null;
+
     return res.status(200).json({
       configurada: Boolean(registro),
+      provider: providerValido,
       keyHint: registro?.key_hint ?? null,
       atualizadoEm: registro?.atualizado_em ?? null,
     });
@@ -124,12 +93,13 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
     return res.status(200).json({
       configurada: false,
+      provider: null,
       keyHint: null,
       atualizadoEm: null,
     });
   }
 
-  // POST — Validar, criptografar e salvar a chave BYOK
+  // POST — Validar, criptografar e salvar a chave BYOK do provedor selecionado
   const contentType = obterCabecalho(req, 'content-type') ?? '';
   if (!contentType.toLowerCase().includes('application/json')) {
     return res.status(400).json({
@@ -148,6 +118,15 @@ export default async function handler(req: VercelReq, res: VercelRes) {
     });
   }
 
+  const providerBruto = body.provider ?? 'gemini';
+  if (!ehProvedorValido(providerBruto)) {
+    return res.status(400).json({
+      codigo: 'PROVEDOR_INVALIDO',
+      erro: 'Provedor de IA não suportado. Escolha entre Gemini, Groq, OpenAI, Anthropic ou OpenRouter.',
+    });
+  }
+  const provider: ProvedorIA = providerBruto;
+
   const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
   if (
     apiKey.length < TAMANHO_MIN_CHAVE ||
@@ -156,11 +135,11 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   ) {
     return res.status(400).json({
       codigo: 'CHAVE_FORMATO_INVALIDO',
-      erro: 'Informe uma chave da API do Google Gemini válida (entre 20 e 256 caracteres, sem espaços).',
+      erro: 'Informe uma chave de API válida (entre 16 e 320 caracteres, sem espaços).',
     });
   }
 
-  const validacao = await validarChaveNoGemini(apiKey);
+  const validacao = await validarChaveNoProvedor(provider, apiKey);
   if (!validacao.ok) {
     return res.status(validacao.status).json({
       codigo: validacao.codigo,
@@ -173,7 +152,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   let authTag: string;
 
   try {
-    const cifrada = criptografarChave(apiKey, user.id, 'gemini');
+    const cifrada = criptografarChave(apiKey, user.id, provider);
     encryptedKey = cifrada.encryptedKey;
     iv = cifrada.iv;
     authTag = cifrada.authTag;
@@ -196,7 +175,7 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   const { error: erroUpsert } = await supabase.from('user_ai_keys').upsert(
     {
       user_id: user.id,
-      provider: 'gemini',
+      provider,
       encrypted_key: encryptedKey,
       iv,
       auth_tag: authTag,
@@ -209,12 +188,13 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   if (erroUpsert) {
     return res.status(500).json({
       codigo: 'ERRO_BANCO',
-      erro: 'Não foi possível salvar sua chave no momento. Tente novamente.',
+      erro: 'Não foi possível salvar sua chave no momento. Verifique se a tabela user_ai_keys foi atualizada.',
     });
   }
 
   return res.status(200).json({
     configurada: true,
+    provider,
     keyHint,
     atualizadoEm,
   });

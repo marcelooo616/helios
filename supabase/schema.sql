@@ -183,7 +183,7 @@ create trigger on_auth_user_created
 -- 7. Chaves de API de IA por Usuário (BYOK — Criptografadas com AES-256-GCM)
 create table if not exists public.user_ai_keys (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  provider text not null default 'gemini' check (provider in ('gemini')),
+  provider text not null default 'gemini' check (provider in ('gemini', 'groq', 'openai', 'anthropic', 'openrouter')),
   encrypted_key text not null,
   iv text not null,
   auth_tag text not null,
