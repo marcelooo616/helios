@@ -24,7 +24,29 @@ interface RespostaAvaliacao {
   dicaProva: string;
 }
 
-const MODELOS_GEMINI = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const MODELOS_GEMINI = ['gemini-3.0-flash', 'gemini-3-flash-preview', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+
+async function descobrirModeloFlashDisponivel(apiKey: string): Promise<string | null> {
+  try {
+    const resp = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: { 'x-goog-api-key': apiKey },
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as {
+      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>;
+    };
+    const candidatos = (data.models ?? [])
+      .filter((m) => m.supportedGenerationMethods?.includes('generateContent') && m.name)
+      .map((m) => m.name!.replace(/^models\//, ''));
+    return (
+      candidatos.find((n) => n.includes('flash') && !n.includes('image') && !n.includes('audio')) ??
+      candidatos[0] ??
+      null
+    );
+  } catch {
+    return null;
+  }
+}
 
 const SYSTEM_PROMPT = `Você é um professor especialista em Redes de Computadores, Infraestrutura de TI e preparação para concursos da banca Fundação Cesgranrio (Petrobras — Analista de Sistemas — Ênfase 5).
 
@@ -103,7 +125,11 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   let ultimoMotivo = 'O serviço do Gemini retornou um erro ao analisar sua anotação.';
 
   try {
-    for (const modelo of MODELOS_GEMINI) {
+    const filaModelos = [...MODELOS_GEMINI];
+    let descobriuDinamico = false;
+
+    for (let idx = 0; idx < filaModelos.length; idx++) {
+      const modelo = filaModelos[idx];
       const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`;
 
       const resposta = await fetch(endpoint, {
@@ -153,6 +179,13 @@ export default async function handler(req: VercelReq, res: VercelRes) {
 
         // Tenta o modelo de fallback em caso de 404 (modelo indisponível) ou 503 (sobrecarga)
         if (resposta.status === 404 || resposta.status === 503 || resposta.status === 500) {
+          if (idx === filaModelos.length - 1 && !descobriuDinamico) {
+            descobriuDinamico = true;
+            const dinamico = await descobrirModeloFlashDisponivel(apiKey);
+            if (dinamico && !filaModelos.includes(dinamico)) {
+              filaModelos.push(dinamico);
+            }
+          }
           continue;
         }
         break;
